@@ -21,6 +21,8 @@ public class Player implements GameObject {
     private int dashInvincible = 0;
     private int hurtInvincible = 0;
     private boolean shield = false;
+    private Thruster.Style thruster = Thruster.Style.ORANGE;
+    private int age = 0; // animation counter for the thruster
 
     private BufferedImage sprite;
 
@@ -76,6 +78,8 @@ public class Player implements GameObject {
     // True when enemies and bullets can't hurt the ship
     public boolean isInvincible() { return isDashing() || hurtInvincible > 0; }
 
+    public void setThruster(Thruster.Style style) { this.thruster = style; }
+
     public boolean hasShield() { return shield; }
     public void giveShield() { shield = true; }
 
@@ -107,6 +111,7 @@ public class Player implements GameObject {
 
     @Override
     public void update() {
+        age++;
         if (dashCooldown > 0) dashCooldown--;
         if (dashInvincible > 0) dashInvincible--;
         if (hurtInvincible > 0) hurtInvincible--;
@@ -123,6 +128,7 @@ public class Player implements GameObject {
             // Center the image on the hitbox so what you see is what gets hit
             int drawX = x + (WIDTH - sprite.getWidth()) / 2;
             int drawY = y + (HEIGHT - sprite.getHeight()) / 2;
+            Thruster.draw(g, thruster, drawX, drawY, 1, age);
             g.drawImage(sprite, drawX, drawY, null);
         } else {
             g.setColor(Color.WHITE);

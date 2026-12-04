@@ -17,6 +17,7 @@ Download the Mac or Windows app from the [Releases page](../../releases). Java i
 | Rainbow Dash (invincible while dashing) | S or ↓ + a direction |
 | Pause | P or Esc |
 | Music on/off | M |
+| Options (CRT filter, rainbow stars, thruster color, screen shake) | O on the menu or while paused |
 
 ## Enemies
 

@@ -3,6 +3,7 @@ package spacegame;
 import javax.swing.*;
 import javax.swing.Timer;
 import java.awt.*;
+import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import java.util.List;
@@ -42,7 +43,7 @@ public class GamePanel extends JPanel {
     private final InputManager input = new InputManager();
 
     // Game state
-    private enum GameState { MENU, PLAYING, PAUSED, GAME_OVER }
+    private enum GameState { MENU, PLAYING, PAUSED, GAME_OVER, OPTIONS }
     private GameState gameState = GameState.MENU;
 
     // Game objects and visuals
@@ -60,6 +61,13 @@ public class GamePanel extends JPanel {
 
     private final HighScore highScore = new HighScore();
     private final MusicPlayer music = new MusicPlayer("Sounds/music.wav");
+    private final Settings settings = new Settings();
+    private final CrtFilter crtFilter = new CrtFilter(WIDTH, HEIGHT);
+
+    // Options screen
+    private static final String[] OPTION_LABELS = {"CRT FILTER", "RAINBOW STARS", "THRUSTER", "SCREEN SHAKE", "BACK"};
+    private int optionIndex = 0;
+    private GameState optionsReturnState = GameState.MENU; // menu or pause, whichever opened it
 
     // Progress
     private final Timer timer;
@@ -119,18 +127,22 @@ public class GamePanel extends JPanel {
 
         switch (gameState) {
             case MENU -> {
-                if (input.isEnterPressed()) startGame();
+                if (tappedKey(KeyEvent.VK_O)) openOptions();
+                else if (input.isEnterPressed()) startGame();
             }
             case PLAYING -> {
                 if (input.consumePause()) {
                     gameState = GameState.PAUSED;
+                    input.resetOneTimeActions(); // forget keys pressed during play
                     return;
                 }
                 updatePlaying();
             }
             case PAUSED -> {
-                if (input.consumePause()) gameState = GameState.PLAYING;
+                if (tappedKey(KeyEvent.VK_O)) openOptions();
+                else if (input.consumePause()) gameState = GameState.PLAYING;
             }
+            case OPTIONS -> updateOptions();
             case GAME_OVER -> {
                 // Let explosions and effects finish on the Game Over screen, but nothing else moves
                 updateExplosions();
@@ -138,6 +150,66 @@ public class GamePanel extends JPanel {
                 if (input.isRestartPressed()) returnToMenu();
             }
         }
+    }
+
+    // Reads all key presses since last frame; true if any of them was this key
+    private boolean tappedKey(int keyCode) {
+        boolean found = false;
+        Integer k;
+        while ((k = input.pollTap()) != null) {
+            if (k == keyCode) found = true;
+        }
+        return found;
+    }
+
+    // ------------------------------------------------------------------
+    // Options screen
+    // ------------------------------------------------------------------
+
+    private void openOptions() {
+        optionsReturnState = gameState;
+        optionIndex = 0;
+        gameState = GameState.OPTIONS;
+        input.resetOneTimeActions();
+    }
+
+    private void closeOptions() {
+        settings.save();
+        gameState = optionsReturnState;
+        input.resetOneTimeActions();
+    }
+
+    private void updateOptions() {
+        int count = OPTION_LABELS.length;
+        Integer k;
+        while ((k = input.pollTap()) != null) {
+            switch (k) {
+                case KeyEvent.VK_UP, KeyEvent.VK_W -> optionIndex = (optionIndex + count - 1) % count;
+                case KeyEvent.VK_DOWN, KeyEvent.VK_S -> optionIndex = (optionIndex + 1) % count;
+                case KeyEvent.VK_LEFT, KeyEvent.VK_A -> changeOption(-1);
+                case KeyEvent.VK_RIGHT, KeyEvent.VK_D, KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
+                    if (optionIndex == count - 1) { closeOptions(); return; }
+                    changeOption(1);
+                }
+                case KeyEvent.VK_ESCAPE, KeyEvent.VK_O, KeyEvent.VK_BACK_SPACE -> { closeOptions(); return; }
+                default -> { }
+            }
+        }
+    }
+
+    private void changeOption(int dir) {
+        switch (optionIndex) {
+            case 0 -> settings.crtFilter = !settings.crtFilter;
+            case 1 -> settings.rainbowStars = !settings.rainbowStars;
+            case 2 -> {
+                Thruster.Style[] styles = Thruster.Style.values();
+                int i = (settings.thruster.ordinal() + dir + styles.length) % styles.length;
+                settings.thruster = styles[i];
+            }
+            case 3 -> settings.screenShake = !settings.screenShake;
+            default -> { }
+        }
+        settings.save();
     }
 
     private void startGame() {
@@ -471,13 +543,18 @@ public class GamePanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        drawScene(g);
+        if (settings.crtFilter) crtFilter.draw(g);
+    }
+
+    private void drawScene(Graphics g) {
         g.setColor(Color.BLACK);
         g.fillRect(0, 0, WIDTH, HEIGHT);
 
         boolean frozen = gameState == GameState.PAUSED;
         for (Star s : stars) {
             if (!frozen) s.twinkle(HEIGHT);
-            g.setColor(s.getColor());
+            g.setColor(settings.rainbowStars ? s.getRainbowColor(uiFrames) : s.getColor());
             g.fillOval(s.getX(), s.getY(), 2, 2);
         }
 
@@ -485,10 +562,14 @@ public class GamePanel extends JPanel {
             drawMenu(g);
             return;
         }
+        if (gameState == GameState.OPTIONS) {
+            drawOptions(g);
+            return;
+        }
 
         // Screen shake: nudge the whole world, fading out over SHAKE_FRAMES
         int shakeX = 0, shakeY = 0;
-        if (shakeFrames > 0 && gameState == GameState.PLAYING) {
+        if (settings.screenShake && shakeFrames > 0 && gameState == GameState.PLAYING) {
             int strength = Math.max(1, SHAKE_STRENGTH * shakeFrames / SHAKE_FRAMES);
             shakeX = random.nextInt(strength * 2 + 1) - strength;
             shakeY = random.nextInt(strength * 2 + 1) - strength;
@@ -496,7 +577,10 @@ public class GamePanel extends JPanel {
         g.translate(shakeX, shakeY);
 
         drawDashTrail(g);
-        if (gameState != GameState.GAME_OVER) player.draw(g);
+        if (gameState != GameState.GAME_OVER) {
+            player.setThruster(settings.thruster);
+            player.draw(g);
+        }
         for (Projectile p : projectiles) p.draw(g);
         for (PowerUp p : powerUps) p.draw(g);
         for (Obstacle o : obstacles) o.draw(g);
@@ -561,7 +645,9 @@ public class GamePanel extends JPanel {
             int w = shipImage.getWidth() * 2, h = shipImage.getHeight() * 2;
             ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.drawImage(shipImage, WIDTH / 2 - w / 2, 238 - h / 2 + bob, w, h, null);
+            int sx = WIDTH / 2 - w / 2, sy = 238 - h / 2 + bob;
+            Thruster.draw(g, settings.thruster, sx, sy, 2, uiFrames);
+            g.drawImage(shipImage, sx, sy, w, h, null);
         }
         drawMenuEnemy(g, EnemyType.BASIC, 70, 206 - bob);
         drawMenuEnemy(g, EnemyType.ZIGZAG, WIDTH - 70 - 64, 206 - bob);
@@ -575,8 +661,8 @@ public class GamePanel extends JPanel {
                 new String[][]{{"←", "→"}, {"SPACE"}, {"↓"}},
                 new String[]{"MOVE", "FIRE", "DASH"});
         drawControlsRow(g, 432, DIM, DIM,
-                new String[][]{{"P"}, {"M"}},
-                new String[]{"PAUSE", "MUSIC"});
+                new String[][]{{"P"}, {"M"}, {"O"}},
+                new String[]{"PAUSE", "MUSIC", "OPTIONS"});
     }
 
     private void drawMenuEnemy(Graphics g, EnemyType type, int x, int y) {
@@ -625,6 +711,48 @@ public class GamePanel extends JPanel {
     private void drawPause(Graphics g) {
         drawTitle(g, "PAUSED", 190, 6, Color.WHITE, new Color(170, 170, 220));
         if (blinkOn()) PixelFont.drawCentered(g, "PRESS P", WIDTH / 2, 260, 2, DIM);
+        PixelFont.drawCentered(g, "O FOR OPTIONS", WIDTH / 2, 290, 2, DIM);
+    }
+
+    private void drawOptions(Graphics g) {
+        drawTitle(g, "OPTIONS", 56, 6, TITLE_TOP, TITLE_BOTTOM);
+
+        int y = 146;
+        for (int i = 0; i < OPTION_LABELS.length; i++) {
+            boolean selected = i == optionIndex;
+            Color labelColor = selected ? Color.WHITE : DIM;
+            if (selected) PixelFont.draw(g, "\u2192", 44, y, 3, GOLD);
+            PixelFont.draw(g, OPTION_LABELS[i], 74, y, 3, labelColor);
+
+            String value = null;
+            Color valueColor = labelColor;
+            switch (i) {
+                case 0 -> value = settings.crtFilter ? "ON" : "OFF";
+                case 1 -> value = settings.rainbowStars ? "ON" : "OFF";
+                case 2 -> {
+                    value = settings.thruster.label;
+                    valueColor = settings.thruster == Thruster.Style.OFF ? DIM : settings.thruster.swatch(uiFrames);
+                }
+                case 3 -> value = settings.screenShake ? "ON" : "OFF";
+                default -> { }
+            }
+            if (value != null) {
+                if (i != 2) valueColor = value.equals("ON") ? new Color(90, 230, 120) : new Color(110, 110, 140);
+                PixelFont.drawRight(g, value, WIDTH - 50, y + 4, 2, valueColor);
+            }
+            y += i == OPTION_LABELS.length - 2 ? 54 : 44; // a little gap before BACK
+        }
+
+        // Live preview of the ship and its thruster
+        if (shipImage != null) {
+            int sx = WIDTH / 2 - shipImage.getWidth() / 2, sy = 352;
+            Thruster.draw(g, settings.thruster, sx, sy, 1, uiFrames);
+            g.drawImage(shipImage, sx, sy, null);
+        }
+
+        drawControlsRow(g, 458, DIM, DIM,
+                new String[][]{{"\u2191", "\u2193"}, {"\u2190", "\u2192"}, {"ESC"}},
+                new String[]{"SELECT", "CHANGE", "BACK"});
     }
 
     private void drawGameOver(Graphics g) {

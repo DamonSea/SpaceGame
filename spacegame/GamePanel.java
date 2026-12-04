@@ -37,7 +37,8 @@ public class GamePanel extends JPanel {
     private static final double DROP_CHANCE = 0.10;      // chance a killed enemy drops one
     private static final double TANK_DROP_CHANCE = 0.35; // tanks are worth the effort
     private static final int RAPID_FIRE_COOLDOWN = 4;    // ~12 shots per second
-    private static final double SPREAD_ANGLE = 2.5;      // sideways speed of the outer spread shots
+    private static final double SPREAD_ANGLE = 2.5;      // sideways speed added per step out from the center
+    private static final int MAX_SPREAD_LEVEL = 4;       // stacks up to 4: 3, 5, 7, then 9 shots
 
     // Input Manager
     private final InputManager input = new InputManager();
@@ -93,6 +94,7 @@ public class GamePanel extends JPanel {
     private int damageFlashFrames = 0;
     private int rapidFireFrames = 0;
     private int spreadShotFrames = 0;
+    private int spreadLevel = 0;      // grabbing Spread Shot again while it's active stacks it
     private boolean newHighScore = false;
     private int leakFlashFrames = 0;   // Defense: bottom line lights up when an enemy gets through
 
@@ -300,6 +302,7 @@ public class GamePanel extends JPanel {
         damageFlashFrames = 0;
         rapidFireFrames = 0;
         spreadShotFrames = 0;
+        spreadLevel = 0;
         newHighScore = false;
         leakFlashFrames = 0;
         gameState = GameState.PLAYING;
@@ -414,9 +417,12 @@ public class GamePanel extends JPanel {
     private void fireIfPossible() {
         if (fireCooldown > 0) return;
         projectiles.add(Projectile.playerShot(player.centerX(), player.getY(), 0, settings.shotStyle, settings.shotColor));
-        if (spreadShotFrames > 0) {
-            projectiles.add(Projectile.playerShot(player.centerX() - 8, player.getY() + 6, -SPREAD_ANGLE, settings.shotStyle, settings.shotColor));
-            projectiles.add(Projectile.playerShot(player.centerX() + 8, player.getY() + 6, SPREAD_ANGLE, settings.shotStyle, settings.shotColor));
+        // Spread Shot fans out extra shots on each side, one more pair per stack
+        for (int i = 1; i <= spreadLevel; i++) {
+            for (int side = -1; side <= 1; side += 2) {
+                projectiles.add(Projectile.playerShot(player.centerX() + side * 8 * i, player.getY() + 6 * i,
+                        side * SPREAD_ANGLE * i, settings.shotStyle, settings.shotColor));
+            }
         }
         playFireSound();
         fireCooldown = rapidFireFrames > 0 ? RAPID_FIRE_COOLDOWN : FIRE_COOLDOWN_FRAMES;
@@ -447,7 +453,10 @@ public class GamePanel extends JPanel {
 
     private void updatePowerUps() {
         if (rapidFireFrames > 0) rapidFireFrames--;
-        if (spreadShotFrames > 0) spreadShotFrames--;
+        if (spreadShotFrames > 0) {
+            spreadShotFrames--;
+            if (spreadShotFrames == 0) spreadLevel = 0; // ran out: back to a single shot
+        }
 
         for (Iterator<PowerUp> it = powerUps.iterator(); it.hasNext(); ) {
             PowerUp p = it.next();
@@ -464,11 +473,16 @@ public class GamePanel extends JPanel {
     private void collect(PowerUpType type) {
         switch (type) {
             case RAPID -> rapidFireFrames = type.duration;
-            case SPREAD -> spreadShotFrames = type.duration;
+            case SPREAD -> {
+                spreadLevel = Math.min(MAX_SPREAD_LEVEL, spreadLevel + 1);
+                spreadShotFrames = type.duration; // stacking also refreshes the timer
+            }
             case SHIELD -> player.giveShield();
             case HEART -> player.heal();
         }
-        floatingTexts.add(new FloatingText(type.displayName + "!", player.centerX(), player.getY() - 10, type.color));
+        String label = type.displayName + "!";
+        if (type == PowerUpType.SPREAD && spreadLevel > 1) label = "Spread x" + spreadLevel + "!";
+        floatingTexts.add(new FloatingText(label, player.centerX(), player.getY() - 10, type.color));
         SoundPlayer.play("Sounds/powerup.wav");
     }
 
@@ -967,6 +981,9 @@ public class GamePanel extends JPanel {
             g.fillRect(28, y + 4, 60, 6);
             g.setColor(type.color);
             g.fillRect(28, y + 4, 60 * frames / type.duration, 6);
+            if (type == PowerUpType.SPREAD && spreadLevel > 1) {
+                PixelFont.draw(g, "x" + spreadLevel, 94, y, 2, type.color);
+            }
             y -= 20;
         }
         if (music.isMuted()) {

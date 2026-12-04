@@ -73,7 +73,7 @@ A new wave starts every 25 seconds. Enemies come faster and more often, and new 
 Destroyed enemies sometimes drop a power-up, and Tanks drop them more often.
 
 - **R** Rapid Fire
-- **S** Spread Shot
+- **S** Spread Shot, which stacks if you grab another before it runs out (up to 9 shots)
 - **O** Shield, which blocks one hit
 - **♥** Extra Heart, up to 5
 

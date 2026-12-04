@@ -16,7 +16,7 @@ First release of Star Fire as a downloadable app.
   - Splitter (cyan, breaks into two fast Minis)
 - **Power-ups.**
   - Rapid Fire
-  - Spread Shot
+  - Spread Shot (stacks up to 9 shots)
   - Shield (blocks one hit)
   - Extra Heart (up to 5)
 - **Rainbow Dash.**

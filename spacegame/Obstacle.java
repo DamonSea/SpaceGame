@@ -3,32 +3,37 @@ package spacegame;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.Random;
-import spacegame.GameObject;
-
 
 public class Obstacle implements GameObject {
 
-    // Size constants for all obstacles
-    public static final int WIDTH = 20;
-    public static final int HEIGHT = 20;
-    private static final int SPEED = 3; // Downward movement speed
+    // Drawn size: matches the 64x64 cells in the sprite sheet, so the
+    // pixel art is shown 1:1 with no scaling (keeps it crisp)
+    public static final int WIDTH = 64;
+    public static final int HEIGHT = 64;
+
+    // The face doesn't fill its whole cell, so the hitbox is a bit smaller
+    // than the image to keep collisions fair
+    private static final int HITBOX_INSET = 8;
+
+    private static final int SPRITE_SIZE = 64; // Cell size in the sprite sheet
+    private static final int SPEED = 3;        // Downward movement speed
+    private static final Random RANDOM = new Random();
 
     private int x, y;
     private BufferedImage obstacleImage;
 
-    // Constructor initializes position and loads a random sprite from spriteSheet
+    // Constructor initializes position and picks a random sprite from the sheet
     public Obstacle(int startX, BufferedImage spriteSheet) {
         this.x = startX;
-        this.y = 0;
+        this.y = -HEIGHT; // Start just above the screen so it slides in
 
         if (spriteSheet != null) {
-            int spriteSize = 64; // Fixed sprite size in sheet
-            int spritesPerRow = spriteSheet.getWidth() / spriteSize;
-            Random rand = new Random();
-            int spriteIndex = rand.nextInt(4); // Randomly pick among 4 sprites
-            int sx = (spriteIndex % spritesPerRow) * spriteSize;
-            int sy = (spriteIndex / spritesPerRow) * spriteSize;
-            obstacleImage = spriteSheet.getSubimage(sx, sy, spriteSize, spriteSize);
+            int spritesPerRow = spriteSheet.getWidth() / SPRITE_SIZE;
+            int spriteRows = spriteSheet.getHeight() / SPRITE_SIZE;
+            int spriteIndex = RANDOM.nextInt(spritesPerRow * spriteRows);
+            int sx = (spriteIndex % spritesPerRow) * SPRITE_SIZE;
+            int sy = (spriteIndex / spritesPerRow) * SPRITE_SIZE;
+            obstacleImage = spriteSheet.getSubimage(sx, sy, SPRITE_SIZE, SPRITE_SIZE);
         }
     }
 
@@ -44,19 +49,23 @@ public class Obstacle implements GameObject {
 
     // Return bounding box for collision detection
     public Rectangle getBounds() {
-        return new Rectangle(x, y, WIDTH, HEIGHT);
+        return new Rectangle(x + HITBOX_INSET, y + HITBOX_INSET,
+                WIDTH - HITBOX_INSET * 2, HEIGHT - HITBOX_INSET * 2);
     }
 
     // Draw the obstacle (image if available, else red rectangle)
     public void draw(Graphics g) {
         if (obstacleImage != null) {
-            g.drawImage(obstacleImage, x, y, WIDTH, HEIGHT, null);
+            Graphics2D g2d = (Graphics2D) g;
+            // Nearest-neighbor keeps pixel art sharp if it ever gets scaled
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g2d.drawImage(obstacleImage, x, y, WIDTH, HEIGHT, null);
         } else {
             g.setColor(Color.RED);
             g.fillRect(x, y, WIDTH, HEIGHT);
         }
     }
-
 
     public int getX() {
         return x;
@@ -65,5 +74,4 @@ public class Obstacle implements GameObject {
     public int getY() {
         return y;
     }
-
 }

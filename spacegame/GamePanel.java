@@ -80,7 +80,10 @@ public class GamePanel extends JPanel {
 
     // Cooldowns / effects (counted in frames)
     private int fireCooldown = 0;
-    private int dashTrailFramesLeft = 0;
+    private boolean dashKeyWasDown = false;           // dash fires on a fresh press, not by holding
+    private final Set<Obstacle> dashHits = new HashSet<>(); // each enemy is rammed once per dash
+    private final BufferedImage[] shipTints = new BufferedImage[12]; // rainbow copies of the ship for the trail
+    private int trailHue = 0;
     private int shakeFrames = 0;
     private int damageFlashFrames = 0;
     private int rapidFireFrames = 0;
@@ -95,6 +98,11 @@ public class GamePanel extends JPanel {
 
         shipImage = Assets.loadImage("Images/Asteroid Destroyer.png");
         sprites = new Sprites(Assets.loadImage("Images/AngryGuy.png"));
+        if (shipImage != null) {
+            for (int i = 0; i < shipTints.length; i++) {
+                shipTints[i] = Player.tint(shipImage, Color.getHSBColor(i / (float) shipTints.length, 0.8f, 1f));
+            }
+        }
         for (GameMode m : GameMode.values()) highScores.put(m, new HighScore(m.highScoreFile));
 
         generateStaticStars(200);
@@ -243,7 +251,8 @@ public class GamePanel extends JPanel {
         waveBannerFrames = WAVE_BANNER_FRAMES;
         waveBannerEnemy = null;
         fireCooldown = 0;
-        dashTrailFramesLeft = 0;
+        dashKeyWasDown = false;
+        dashHits.clear();
         shakeFrames = 0;
         damageFlashFrames = 0;
         rapidFireFrames = 0;
@@ -339,16 +348,24 @@ public class GamePanel extends JPanel {
     // ------------------------------------------------------------------
 
     private void handleMovement() {
+        if (player.isDashMoving()) return; // the dash carries the ship on its own
         if (input.isLeftPressed()) player.moveLeft();
         if (input.isRightPressed()) player.moveRight();
     }
 
+    // S / Down + a direction dashes that way. With no direction held, it dashes
+    // the way you were last moving.
     private void handleDash() {
-        if (!input.isDashPressed() || !player.canDash()) return;
-        boolean dashed = false;
-        if (input.isLeftPressed()) { player.dashLeft(); dashed = true; }
-        else if (input.isRightPressed()) { player.dashRight(); dashed = true; }
-        if (dashed) dashTrailFramesLeft = 6;
+        boolean down = input.isDashPressed();
+        boolean fresh = down && !dashKeyWasDown;
+        dashKeyWasDown = down;
+        if (!fresh) return;
+
+        int dir = input.isLeftPressed() ? -1 : input.isRightPressed() ? 1 : 0;
+        if (player.startDash(dir)) {
+            dashHits.clear();
+            SoundPlayer.play("Sounds/dash.wav");
+        }
     }
 
     private void fireIfPossible() {
@@ -417,13 +434,14 @@ public class GamePanel extends JPanel {
     // ------------------------------------------------------------------
 
     private void updateAfterImages() {
-        if (dashTrailFramesLeft > 0) {
-            afterImages.add(new AfterImage(player.getX(), player.getY()));
-            dashTrailFramesLeft--;
+        if (player.isDashMoving()) {
+            // leave a rainbow copy of the ship behind every frame of the swoosh
+            trailHue = (trailHue + 1) % shipTints.length;
+            afterImages.add(new AfterImage(player.spriteX(), player.spriteY(), trailHue));
         }
         for (Iterator<AfterImage> it = afterImages.iterator(); it.hasNext(); ) {
             AfterImage a = it.next();
-            a.alpha -= 0.1f;
+            a.alpha -= 0.08f;
             if (a.alpha <= 0) it.remove();
         }
     }
@@ -440,6 +458,13 @@ public class GamePanel extends JPanel {
         for (Iterator<Projectile> it = projectiles.iterator(); it.hasNext(); ) {
             Projectile p = it.next();
             p.update();
+            // Dashing through enemy bullets wipes them out
+            if (!p.isFromPlayer() && p.isActive() && player.isDashMoving()
+                    && player.getBounds().intersects(p.getBounds())) {
+                p.hide();
+                Rectangle b = p.getBounds();
+                explosions.add(new ParticleExplosion(b.x + b.width / 2, b.y + b.height / 2, 6, new Color(255, 140, 0)));
+            }
             if (!p.isFromPlayer() && p.isActive() && !player.isInvincible()
                     && player.getBounds().intersects(p.getBounds())) {
                 p.hide();
@@ -477,8 +502,17 @@ public class GamePanel extends JPanel {
                         break;
                     }
                     // Tough enemy took a hit but is still alive
-                    explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), 6));
+                    explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), 6, o.getType().color()));
                 }
+            }
+
+            // Rammed by a dash? Each enemy can only be rammed once per dash.
+            if (!destroyed && player.isDashMoving() && !dashHits.contains(o)
+                    && player.getBounds().intersects(o.getBounds())) {
+                dashHits.add(o);
+                shakeFrames = Math.max(shakeFrames, 4);
+                if (o.hit()) destroyed = true;
+                else explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), 8, o.getType().color()));
             }
             if (destroyed) {
                 it.remove();
@@ -489,7 +523,7 @@ public class GamePanel extends JPanel {
             // Ran into the player? (dashing or blinking after a hit is safe)
             if (!player.isInvincible() && player.getBounds().intersects(o.getBounds())) {
                 it.remove();
-                explosions.add(new ParticleExplosion(o.centerX(), o.centerY()));
+                explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), 20, o.getType().color()));
                 hurtPlayer();
                 if (gameState != GameState.PLAYING) return;
             }
@@ -499,7 +533,7 @@ public class GamePanel extends JPanel {
 
     private void killEnemy(Obstacle o, List<Obstacle> spawned) {
         EnemyType type = o.getType();
-        explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), type.size >= 64 ? 20 : 10));
+        explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), type.size >= 64 ? 24 : 12, type.color()));
         playPopSound();
         score += type.points;
         floatingTexts.add(new FloatingText("+" + type.points, o.centerX(), o.getY(), Color.YELLOW));
@@ -542,7 +576,7 @@ public class GamePanel extends JPanel {
         if (gameState != GameState.PLAYING) return;
         int x = Math.max(24, Math.min(WIDTH - 24, o.centerX()));
         floatingTexts.add(new FloatingText("-1", x, HEIGHT - 16, new Color(255, 80, 80)));
-        explosions.add(new ParticleExplosion(x, HEIGHT - 4, 14));
+        explosions.add(new ParticleExplosion(x, HEIGHT - 4, 14, o.getType().color()));
         leakFlashFrames = 20;
         player.takeDamage();
         shakeFrames = SHAKE_FRAMES;
@@ -561,7 +595,7 @@ public class GamePanel extends JPanel {
     private void hurtPlayer() {
         if (gameState != GameState.PLAYING) return;
         if (player.absorbWithShield()) {
-            explosions.add(new ParticleExplosion(player.centerX(), player.centerY(), 12));
+            explosions.add(new ParticleExplosion(player.centerX(), player.centerY(), 12, PowerUpType.SHIELD.color));
             floatingTexts.add(new FloatingText("Shield!", player.centerX(), player.getY() - 10, PowerUpType.SHIELD.color));
             shakeFrames = SHAKE_FRAMES / 2;
             return;
@@ -878,7 +912,7 @@ public class GamePanel extends JPanel {
         drawTitle(g, "WAVE " + wave, 160, 6, TITLE_TOP, TITLE_BOTTOM);
         if (waveBannerEnemy != null) {
             EnemyType t = waveBannerEnemy;
-            Color c = t.hue < 0 ? new Color(235, 60, 60) : Color.getHSBColor(t.hue, 0.75f, 1f);
+            Color c = t.color();
             PixelFont.drawCentered(g, "NEW: " + t.displayName, WIDTH / 2, 222, 2, c);
         }
         g2d.setComposite(original);
@@ -888,10 +922,10 @@ public class GamePanel extends JPanel {
         Graphics2D g2d = (Graphics2D) g;
         Composite original = g2d.getComposite();
         for (AfterImage a : afterImages) {
-            g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, a.alpha)));
-            float hue = (1.0f - a.alpha) * 0.8f;
-            g2d.setColor(Color.getHSBColor(hue, 1.0f, 1.0f));
-            g2d.fillRect(a.x, a.y, Player.WIDTH, Player.HEIGHT);
+            BufferedImage img = shipTints[a.hue];
+            if (img == null) continue;
+            g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, a.alpha) * 0.75f));
+            g2d.drawImage(img, a.x, a.y, null);
         }
         g2d.setComposite(original);
     }
@@ -910,11 +944,12 @@ public class GamePanel extends JPanel {
 
     // Inner class to manage dash afterimages
     private static class AfterImage {
-        int x, y;
+        int x, y, hue;
         float alpha;
-        AfterImage(int x, int y) {
+        AfterImage(int x, int y, int hue) {
             this.x = x;
             this.y = y;
+            this.hue = hue;
             this.alpha = 1.0f;
         }
     }

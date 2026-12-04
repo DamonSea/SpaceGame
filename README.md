@@ -21,7 +21,7 @@ Pick a mode with ← / → on the main menu. Each mode has its own high score.
 |---|---|
 | Move | A / D or ← / → |
 | Shoot (hold to auto-fire) | Space, W or ↑ |
-| Rainbow Dash (invincible while dashing) | S or ↓ + a direction |
+| Rainbow Dash: swoosh sideways, invincible, rams enemies and wipes out bullets (1.5s cooldown) | S or ↓ (+ a direction, otherwise the way you last moved) |
 | Pause | P or Esc |
 | Music on/off | M |
 | Options (CRT filter, rainbow stars, thruster color, screen shake) | O on the menu or while paused |

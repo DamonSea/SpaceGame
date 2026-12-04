@@ -10,21 +10,28 @@ public class Player implements GameObject {
 
     public static final int MAX_HEALTH = 5;
     private static final int SPEED = 5;
-    private static final int DASH_DISTANCE = 60;
-    private static final int DASH_COOLDOWN_FRAMES = 40;   // 0.8 seconds
-    private static final int DASH_INVINCIBLE_FRAMES = 15; // 0.3 seconds of dodge
+    private static final int DASH_DISTANCE = 120;
+    private static final int DASH_FRAMES = 9;             // the swoosh itself takes ~0.18 seconds
+    private static final int DASH_COOLDOWN_FRAMES = 75;   // 1.5 seconds between dashes
+    private static final int DASH_INVINCIBLE_FRAMES = DASH_FRAMES + 8; // safe during and just after
+    private static final int READY_FLASH_FRAMES = 10;
     private static final int HURT_INVINCIBLE_FRAMES = 60; // 1.2 seconds after taking a hit
 
     private int x, y;
     private int health = 3;
     private int dashCooldown = 0;
     private int dashInvincible = 0;
+    private int dashFramesLeft = 0;      // > 0 while the ship is swooshing sideways
+    private int dashStartX, dashTargetX;
+    private int lastDirection = 1;       // -1 left, 1 right: used if you dash without holding a direction
+    private int readyFlash = 0;          // ship glows briefly when the dash recharges
     private int hurtInvincible = 0;
     private boolean shield = false;
     private Thruster.Style thruster = Thruster.Style.ORANGE;
     private int age = 0; // animation counter for the thruster
 
     private BufferedImage sprite;
+    private BufferedImage whiteSprite;   // for the "dash ready" glow
 
     public Player(int x, int y) {
         this.x = x;
@@ -33,33 +40,58 @@ public class Player implements GameObject {
 
     public void setSprite(BufferedImage sprite) {
         this.sprite = sprite;
+        this.whiteSprite = sprite == null ? null : tint(sprite, Color.WHITE);
+    }
+
+    // Same shape as the image, filled with one color (keeps transparency)
+    public static BufferedImage tint(BufferedImage src, Color color) {
+        BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        int rgb = color.getRGB() & 0xFFFFFF;
+        for (int yy = 0; yy < src.getHeight(); yy++) {
+            for (int xx = 0; xx < src.getWidth(); xx++) {
+                int a = (src.getRGB(xx, yy) >>> 24) & 0xFF;
+                if (a != 0) out.setRGB(xx, yy, (a << 24) | rgb);
+            }
+        }
+        return out;
     }
 
     public void moveLeft() {
         x -= SPEED;
+        lastDirection = -1;
         clamp();
     }
 
     public void moveRight() {
         x += SPEED;
+        lastDirection = 1;
         clamp();
     }
 
-    public void dashLeft() {
-        x -= DASH_DISTANCE;
-        startDash();
-    }
-
-    public void dashRight() {
-        x += DASH_DISTANCE;
-        startDash();
-    }
-
-    private void startDash() {
-        clamp();
+    /**
+     * Start a dash. direction: -1 left, 1 right, 0 = the way you last moved.
+     * Returns false if it can't dash (recharging, or already against that wall).
+     */
+    public boolean startDash(int direction) {
+        if (!canDash()) return false;
+        if (direction == 0) direction = lastDirection;
+        int target = Math.max(0, Math.min(GamePanel.WIDTH - WIDTH, x + direction * DASH_DISTANCE));
+        if (Math.abs(target - x) < 10) return false; // nowhere to go
+        lastDirection = direction;
+        dashStartX = x;
+        dashTargetX = target;
+        dashFramesLeft = DASH_FRAMES;
         dashCooldown = DASH_COOLDOWN_FRAMES;
         dashInvincible = DASH_INVINCIBLE_FRAMES;
+        return true;
     }
+
+    // True during the swoosh itself (the ship rams anything it passes through)
+    public boolean isDashMoving() { return dashFramesLeft > 0; }
+
+    // Where the ship image is drawn (it's bigger than the hitbox and centered on it)
+    public int spriteX() { return sprite == null ? x : x + (WIDTH - sprite.getWidth()) / 2; }
+    public int spriteY() { return sprite == null ? y : y + (HEIGHT - sprite.getHeight()) / 2; }
 
     private void clamp() {
         if (x < 0) x = 0;
@@ -112,7 +144,18 @@ public class Player implements GameObject {
     @Override
     public void update() {
         age++;
-        if (dashCooldown > 0) dashCooldown--;
+        if (dashFramesLeft > 0) {
+            // Ease out: fast at the start, settling into place at the end
+            dashFramesLeft--;
+            float t = 1f - dashFramesLeft / (float) DASH_FRAMES;
+            float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+            x = Math.round(dashStartX + (dashTargetX - dashStartX) * eased);
+        }
+        if (dashCooldown > 0) {
+            dashCooldown--;
+            if (dashCooldown == 0) readyFlash = READY_FLASH_FRAMES;
+        }
+        if (readyFlash > 0) readyFlash--;
         if (dashInvincible > 0) dashInvincible--;
         if (hurtInvincible > 0) hurtInvincible--;
     }
@@ -130,6 +173,14 @@ public class Player implements GameObject {
             int drawY = y + (HEIGHT - sprite.getHeight()) / 2;
             Thruster.draw(g, thruster, drawX, drawY, 1, age);
             g.drawImage(sprite, drawX, drawY, null);
+            // Quick white glow when the dash is ready again
+            if (readyFlash > 0 && whiteSprite != null) {
+                Graphics2D g2d = (Graphics2D) g;
+                Composite original = g2d.getComposite();
+                g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.7f * readyFlash / READY_FLASH_FRAMES));
+                g2d.drawImage(whiteSprite, drawX, drawY, null);
+                g2d.setComposite(original);
+            }
         } else {
             g.setColor(Color.WHITE);
             g.fillRect(x, y, WIDTH, HEIGHT);

@@ -16,6 +16,18 @@ class Particle {
     Color color;
 
     // Create a particle with random direction and speed
+    // A particle tinted around a base color: slight hue and brightness variety,
+    // with a few pale sparkles mixed in
+    public Particle(int x, int y, Color base) {
+        this(x, y);
+        float[] hsb = Color.RGBtoHSB(base.getRed(), base.getGreen(), base.getBlue(), null);
+        float h = hsb[0] + (float) (Math.random() - 0.5) * 0.06f;
+        float s = hsb[1] * (0.75f + (float) Math.random() * 0.25f);
+        float b = 0.75f + (float) Math.random() * 0.25f;
+        if (Math.random() < 0.2) { s *= 0.3f; b = 1f; }
+        color = Color.getHSBColor((h + 1f) % 1f, s, b);
+    }
+
     public Particle(int x, int y) {
         this.x = x;
         this.y = y;

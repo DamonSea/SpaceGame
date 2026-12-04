@@ -21,6 +21,8 @@ public final class Settings {
     public boolean screenShake = true;
     public Thruster.Style thruster = Thruster.Style.ORANGE;
     public GameMode mode = GameMode.CLASSIC; // last mode picked on the menu
+    public Projectile.Style shotStyle = Projectile.Style.PIXEL;
+    public Projectile.ShotColor shotColor = Projectile.ShotColor.GREEN;
 
     public Settings() {
         Properties p = new Properties();
@@ -40,6 +42,16 @@ public final class Settings {
             thruster = Thruster.Style.ORANGE;
         }
         try {
+            shotStyle = Projectile.Style.valueOf(p.getProperty("shotStyle", "PIXEL"));
+        } catch (IllegalArgumentException e) {
+            shotStyle = Projectile.Style.PIXEL;
+        }
+        try {
+            shotColor = Projectile.ShotColor.valueOf(p.getProperty("shotColor", "GREEN"));
+        } catch (IllegalArgumentException e) {
+            shotColor = Projectile.ShotColor.GREEN;
+        }
+        try {
             mode = GameMode.valueOf(p.getProperty("mode", "CLASSIC"));
         } catch (IllegalArgumentException e) {
             mode = GameMode.CLASSIC;
@@ -53,6 +65,8 @@ public final class Settings {
         p.setProperty("screenShake", Boolean.toString(screenShake));
         p.setProperty("thruster", thruster.name());
         p.setProperty("mode", mode.name());
+        p.setProperty("shotStyle", shotStyle.name());
+        p.setProperty("shotColor", shotColor.name());
         try {
             Files.createDirectories(FILE.getParent());
             try (Writer w = Files.newBufferedWriter(FILE)) {

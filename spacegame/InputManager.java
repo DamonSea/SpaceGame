@@ -3,6 +3,8 @@ package spacegame;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
 
 public class InputManager implements KeyListener {
     // Held keys (true as long as the key is down)
@@ -19,10 +21,11 @@ public class InputManager implements KeyListener {
 
     // Every key press in order, for menus (Options screen navigation)
     private final ArrayDeque<Integer> taps = new ArrayDeque<>();
+    private final Set<Integer> keysDown = new HashSet<>(); // so holding a key counts as one tap
 
     @Override
     public void keyPressed(KeyEvent e) {
-        if (taps.size() < 16) taps.add(e.getKeyCode());
+        if (keysDown.add(e.getKeyCode()) && taps.size() < 16) taps.add(e.getKeyCode());
         switch (e.getKeyCode()) {
             case KeyEvent.VK_LEFT, KeyEvent.VK_A -> leftPressed = true;
             case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> rightPressed = true;
@@ -37,6 +40,7 @@ public class InputManager implements KeyListener {
 
     @Override
     public void keyReleased(KeyEvent e) {
+        keysDown.remove(e.getKeyCode());
         switch (e.getKeyCode()) {
             case KeyEvent.VK_LEFT, KeyEvent.VK_A -> leftPressed = false;
             case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> rightPressed = false;

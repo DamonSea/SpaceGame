@@ -4,12 +4,17 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 
 public class Player implements GameObject {
+    // Hitbox size (the ship image is drawn centered on this box)
     public static final int WIDTH = 40;
     public static final int HEIGHT = 40;
 
+    private static final int SPEED = 5;
+    private static final int DASH_DISTANCE = 50;
+    private static final int DASH_COOLDOWN_FRAMES = 40; // 40 frames x 20ms = 0.8 seconds
+
     private int x, y;
     private int health = 3;
-    private boolean canDash = true;
+    private int dashCooldown = 0;
 
     private BufferedImage sprite;
 
@@ -24,33 +29,34 @@ public class Player implements GameObject {
     }
 
     public void moveLeft() {
-        x -= 5;
-        if (x < 0) x = 0;
+        x -= SPEED;
+        clamp(GamePanel.WIDTH);
     }
 
     public void moveRight(int panelWidth) {
-        x += 5;
-        if (x + WIDTH > panelWidth) x = panelWidth - WIDTH;
+        x += SPEED;
+        clamp(panelWidth);
     }
 
     public void dashLeft() {
-        x -= 50;
-        canDash = false;
+        x -= DASH_DISTANCE;
+        clamp(GamePanel.WIDTH);
+        dashCooldown = DASH_COOLDOWN_FRAMES;
     }
 
     public void dashRight(int panelWidth) {
-        x += 50;
+        x += DASH_DISTANCE;
+        clamp(panelWidth);
+        dashCooldown = DASH_COOLDOWN_FRAMES;
+    }
+
+    private void clamp(int panelWidth) {
+        if (x < 0) x = 0;
         if (x + WIDTH > panelWidth) x = panelWidth - WIDTH;
-        canDash = false;
     }
 
     public boolean canDash() {
-        return canDash;
-    }
-
-    public void updateStatus() {
-        // Simple cooldown reset logic for now (can be expanded later)
-        canDash = true;
+        return dashCooldown == 0;
     }
 
     public void takeDamage() {
@@ -70,13 +76,16 @@ public class Player implements GameObject {
 
     @Override
     public void update() {
-        updateStatus();
+        if (dashCooldown > 0) dashCooldown--;
     }
 
     @Override
     public void draw(Graphics g) {
         if (sprite != null) {
-            g.drawImage(sprite, x, y, WIDTH, HEIGHT, null);
+            // Center the image on the hitbox so what you see is what gets hit
+            int drawX = x + (WIDTH - sprite.getWidth()) / 2;
+            int drawY = y + (HEIGHT - sprite.getHeight()) / 2;
+            g.drawImage(sprite, drawX, drawY, null);
         } else {
             g.setColor(Color.WHITE);
             g.fillRect(x, y, WIDTH, HEIGHT);

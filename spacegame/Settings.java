@@ -20,6 +20,7 @@ public final class Settings {
     public boolean rainbowStars = false;
     public boolean screenShake = true;
     public Thruster.Style thruster = Thruster.Style.ORANGE;
+    public GameMode mode = GameMode.CLASSIC; // last mode picked on the menu
 
     public Settings() {
         Properties p = new Properties();
@@ -38,6 +39,11 @@ public final class Settings {
         } catch (IllegalArgumentException e) {
             thruster = Thruster.Style.ORANGE;
         }
+        try {
+            mode = GameMode.valueOf(p.getProperty("mode", "CLASSIC"));
+        } catch (IllegalArgumentException e) {
+            mode = GameMode.CLASSIC;
+        }
     }
 
     public void save() {
@@ -46,6 +52,7 @@ public final class Settings {
         p.setProperty("rainbowStars", Boolean.toString(rainbowStars));
         p.setProperty("screenShake", Boolean.toString(screenShake));
         p.setProperty("thruster", thruster.name());
+        p.setProperty("mode", mode.name());
         try {
             Files.createDirectories(FILE.getParent());
             try (Writer w = Files.newBufferedWriter(FILE)) {

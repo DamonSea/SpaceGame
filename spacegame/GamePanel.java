@@ -65,7 +65,12 @@ public class GamePanel extends JPanel {
     private final CrtFilter crtFilter = new CrtFilter(WIDTH, HEIGHT);
 
     // Options screen
-    private static final String[] OPTION_LABELS = {"CRT FILTER", "RAINBOW STARS", "THRUSTER", "SCREEN SHAKE", "BACK"};
+    private static final String[] OPTION_LABELS =
+            {"CRT FILTER", "RAINBOW STARS", "THRUSTER", "SHOTS", "SHOT COLOR", "SCREEN SHAKE", "BACK"};
+
+    // Pause menu
+    private static final String[] PAUSE_ITEMS = {"RESUME", "OPTIONS", "QUIT TO MENU"};
+    private int pauseIndex = 0;
     private int optionIndex = 0;
     private GameState optionsReturnState = GameState.MENU; // menu or pause, whichever opened it
 
@@ -140,15 +145,13 @@ public class GamePanel extends JPanel {
             case PLAYING -> {
                 if (input.consumePause()) {
                     gameState = GameState.PAUSED;
+                    pauseIndex = 0;
                     input.resetOneTimeActions(); // forget keys pressed during play
                     return;
                 }
                 updatePlaying();
             }
-            case PAUSED -> {
-                if (tappedKey(KeyEvent.VK_O)) openOptions();
-                else if (input.consumePause()) gameState = GameState.PLAYING;
-            }
+            case PAUSED -> updatePauseMenu();
             case OPTIONS -> updateOptions();
             case GAME_OVER -> {
                 // Let explosions and effects finish on the Game Over screen, but nothing else moves
@@ -175,10 +178,44 @@ public class GamePanel extends JPanel {
                 case KeyEvent.VK_LEFT, KeyEvent.VK_A -> { settings.mode = mode().next(-1); settings.save(); }
                 case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> { settings.mode = mode().next(1); settings.save(); }
                 case KeyEvent.VK_O -> { openOptions(); return; }
+                case KeyEvent.VK_ENTER -> { startGame(); return; }
                 default -> { }
             }
         }
-        if (input.isEnterPressed()) startGame();
+        // (Enter was handled as a fresh press above, so holding it after quitting doesn't restart)
+    }
+
+    // Pause menu: Up / Down to choose, Enter to pick, P or Esc to resume
+    private void updatePauseMenu() {
+        Integer k;
+        while ((k = input.pollTap()) != null) {
+            switch (k) {
+                case KeyEvent.VK_UP, KeyEvent.VK_W -> pauseIndex = (pauseIndex + PAUSE_ITEMS.length - 1) % PAUSE_ITEMS.length;
+                case KeyEvent.VK_DOWN, KeyEvent.VK_S -> pauseIndex = (pauseIndex + 1) % PAUSE_ITEMS.length;
+                case KeyEvent.VK_P, KeyEvent.VK_ESCAPE -> { resume(); return; }
+                case KeyEvent.VK_O -> { openOptions(); return; }
+                case KeyEvent.VK_ENTER -> {
+                    switch (pauseIndex) {
+                        case 0 -> resume();
+                        case 1 -> openOptions();
+                        default -> quitToMenu();
+                    }
+                    return;
+                }
+                default -> { }
+            }
+        }
+    }
+
+    private void resume() {
+        gameState = GameState.PLAYING;
+        input.resetOneTimeActions();
+    }
+
+    // Leaving mid-game still counts your score toward the high score
+    private void quitToMenu() {
+        highScore().submit(score);
+        returnToMenu();
     }
 
     // Reads all key presses since last frame; true if any of them was this key
@@ -235,7 +272,13 @@ public class GamePanel extends JPanel {
                 int i = (settings.thruster.ordinal() + dir + styles.length) % styles.length;
                 settings.thruster = styles[i];
             }
-            case 3 -> settings.screenShake = !settings.screenShake;
+            case 3 -> settings.shotStyle = settings.shotStyle == Projectile.Style.PIXEL
+                    ? Projectile.Style.CLASSIC : Projectile.Style.PIXEL;
+            case 4 -> {
+                Projectile.ShotColor[] colors = Projectile.ShotColor.values();
+                settings.shotColor = colors[(settings.shotColor.ordinal() + dir + colors.length) % colors.length];
+            }
+            case 5 -> settings.screenShake = !settings.screenShake;
             default -> { }
         }
         settings.save();
@@ -370,10 +413,10 @@ public class GamePanel extends JPanel {
 
     private void fireIfPossible() {
         if (fireCooldown > 0) return;
-        projectiles.add(Projectile.playerShot(player.centerX(), player.getY(), 0));
+        projectiles.add(Projectile.playerShot(player.centerX(), player.getY(), 0, settings.shotStyle, settings.shotColor));
         if (spreadShotFrames > 0) {
-            projectiles.add(Projectile.playerShot(player.centerX() - 8, player.getY() + 6, -SPREAD_ANGLE));
-            projectiles.add(Projectile.playerShot(player.centerX() + 8, player.getY() + 6, SPREAD_ANGLE));
+            projectiles.add(Projectile.playerShot(player.centerX() - 8, player.getY() + 6, -SPREAD_ANGLE, settings.shotStyle, settings.shotColor));
+            projectiles.add(Projectile.playerShot(player.centerX() + 8, player.getY() + 6, SPREAD_ANGLE, settings.shotStyle, settings.shotColor));
         }
         playFireSound();
         fireCooldown = rapidFireFrames > 0 ? RAPID_FIRE_COOLDOWN : FIRE_COOLDOWN_FRAMES;
@@ -815,23 +858,33 @@ public class GamePanel extends JPanel {
     }
 
     private void drawPause(Graphics g) {
-        drawTitle(g, "PAUSED", 190, 6, Color.WHITE, new Color(170, 170, 220));
-        if (blinkOn()) PixelFont.drawCentered(g, "PRESS P", WIDTH / 2, 260, 2, DIM);
-        PixelFont.drawCentered(g, "O FOR OPTIONS", WIDTH / 2, 290, 2, DIM);
+        drawTitle(g, "PAUSED", 150, 6, Color.WHITE, new Color(170, 170, 220));
+        int y = 226;
+        for (int i = 0; i < PAUSE_ITEMS.length; i++) {
+            boolean selected = i == pauseIndex;
+            String item = PAUSE_ITEMS[i];
+            int w = PixelFont.width(item, 3);
+            PixelFont.drawCentered(g, item, WIDTH / 2, y, 3, selected ? Color.WHITE : DIM);
+            if (selected) PixelFont.draw(g, "→", WIDTH / 2 - w / 2 - 30, y, 3, GOLD);
+            y += 36;
+        }
+        drawControlsRow(g, 380, DIM, DIM,
+                new String[][]{{"↑", "↓"}, {"ENTER"}, {"P"}},
+                new String[]{"SELECT", "OK", "RESUME"});
     }
 
     private void drawOptions(Graphics g) {
-        drawTitle(g, "OPTIONS", 56, 6, TITLE_TOP, TITLE_BOTTOM);
+        drawTitle(g, "OPTIONS", 34, 5, TITLE_TOP, TITLE_BOTTOM);
 
-        int y = 146;
+        int y = 94;
         for (int i = 0; i < OPTION_LABELS.length; i++) {
             boolean selected = i == optionIndex;
             Color labelColor = selected ? Color.WHITE : DIM;
-            if (selected) PixelFont.draw(g, "\u2192", 44, y, 3, GOLD);
+            if (selected) PixelFont.draw(g, "→", 44, y, 3, GOLD);
             PixelFont.draw(g, OPTION_LABELS[i], 74, y, 3, labelColor);
 
             String value = null;
-            Color valueColor = labelColor;
+            Color valueColor = null; // null = green ON / gray OFF
             switch (i) {
                 case 0 -> value = settings.crtFilter ? "ON" : "OFF";
                 case 1 -> value = settings.rainbowStars ? "ON" : "OFF";
@@ -839,25 +892,42 @@ public class GamePanel extends JPanel {
                     value = settings.thruster.label;
                     valueColor = settings.thruster == Thruster.Style.OFF ? DIM : settings.thruster.swatch(uiFrames);
                 }
-                case 3 -> value = settings.screenShake ? "ON" : "OFF";
+                case 3 -> {
+                    value = settings.shotStyle == Projectile.Style.PIXEL ? "PIXEL" : "CLASSIC";
+                    valueColor = labelColor;
+                }
+                case 4 -> {
+                    value = settings.shotColor.label;
+                    valueColor = settings.shotColor.color;
+                }
+                case 5 -> value = settings.screenShake ? "ON" : "OFF";
                 default -> { }
             }
             if (value != null) {
-                if (i != 2) valueColor = value.equals("ON") ? new Color(90, 230, 120) : new Color(110, 110, 140);
+                if (valueColor == null) valueColor = value.equals("ON") ? new Color(90, 230, 120) : new Color(110, 110, 140);
                 PixelFont.drawRight(g, value, WIDTH - 50, y + 4, 2, valueColor);
             }
-            y += i == OPTION_LABELS.length - 2 ? 54 : 44; // a little gap before BACK
+            y += i == OPTION_LABELS.length - 2 ? 44 : 34; // a little gap before BACK
         }
 
-        // Live preview of the ship and its thruster
+        // Live preview: the ship with its thruster, firing shots in the chosen style and color
         if (shipImage != null) {
-            int sx = WIDTH / 2 - shipImage.getWidth() / 2, sy = 352;
+            int sx = WIDTH / 2 - shipImage.getWidth() / 2, sy = 368;
+            int noseY = sy + 10;
+            for (int i = 0; i < 2; i++) {
+                int shotY = noseY - 14 - ((uiFrames * 3 + i * 30) % 60);
+                if (settings.shotStyle == Projectile.Style.PIXEL) {
+                    Projectile.drawBolt(g, WIDTH / 2 - Projectile.BOLT_WIDTH / 2, shotY, settings.shotColor.color);
+                } else {
+                    Projectile.drawClassic(g, WIDTH / 2 - Projectile.CLASSIC_WIDTH / 2, shotY, settings.shotColor.color);
+                }
+            }
             Thruster.draw(g, settings.thruster, sx, sy, 1, uiFrames);
             g.drawImage(shipImage, sx, sy, null);
         }
 
-        drawControlsRow(g, 458, DIM, DIM,
-                new String[][]{{"\u2191", "\u2193"}, {"\u2190", "\u2192"}, {"ESC"}},
+        drawControlsRow(g, 462, DIM, DIM,
+                new String[][]{{"↑", "↓"}, {"←", "→"}, {"ESC"}},
                 new String[]{"SELECT", "CHANGE", "BACK"});
     }
 

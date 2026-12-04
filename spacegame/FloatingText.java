@@ -34,10 +34,7 @@ public class FloatingText {
         Graphics2D g2d = (Graphics2D) g;
         Composite original = g2d.getComposite();
         g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, life / (float) LIFETIME)));
-        g2d.setFont(new Font("Arial", Font.BOLD, 16));
-        FontMetrics fm = g2d.getFontMetrics();
-        g2d.setColor(color);
-        g2d.drawString(text, x - fm.stringWidth(text) / 2, (int) y);
+        PixelFont.drawCentered(g2d, text, x, (int) y - PixelFont.height(2), 2, color);
         g2d.setComposite(original);
     }
 }

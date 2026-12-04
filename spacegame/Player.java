@@ -12,11 +12,13 @@ public class Player implements GameObject {
     private static final int DASH_DISTANCE = 60;
     private static final int DASH_COOLDOWN_FRAMES = 40;   // 0.8 seconds
     private static final int DASH_INVINCIBLE_FRAMES = 15; // 0.3 seconds of dodge
+    private static final int HURT_INVINCIBLE_FRAMES = 60; // 1.2 seconds after taking a hit
 
     private int x, y;
     private int health = 3;
     private int dashCooldown = 0;
     private int dashInvincible = 0;
+    private int hurtInvincible = 0;
 
     private BufferedImage sprite;
 
@@ -70,9 +72,12 @@ public class Player implements GameObject {
     public boolean isDashing() { return dashInvincible > 0; }
 
     // True when enemies and bullets can't hurt the ship
-    public boolean isInvincible() { return isDashing(); }
+    public boolean isInvincible() { return isDashing() || hurtInvincible > 0; }
 
-    public void takeDamage() { health--; }
+    public void takeDamage() {
+        health--;
+        hurtInvincible = HURT_INVINCIBLE_FRAMES;
+    }
     public int getHealth() { return health; }
 
     public Rectangle getBounds() {
@@ -88,11 +93,17 @@ public class Player implements GameObject {
     public void update() {
         if (dashCooldown > 0) dashCooldown--;
         if (dashInvincible > 0) dashInvincible--;
+        if (hurtInvincible > 0) hurtInvincible--;
     }
 
     @Override
     public void draw(Graphics g) {
-        if (sprite != null) {
+        // Blink while recovering from a hit
+        boolean visible = hurtInvincible == 0 || (hurtInvincible / 4) % 2 == 0;
+
+        if (!visible) {
+            // skip the ship this frame
+        } else if (sprite != null) {
             // Center the image on the hitbox so what you see is what gets hit
             int drawX = x + (WIDTH - sprite.getWidth()) / 2;
             int drawY = y + (HEIGHT - sprite.getHeight()) / 2;

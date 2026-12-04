@@ -2,79 +2,127 @@ package spacegame;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.util.Random;
 
+/**
+ * An enemy. How it moves and how tough it is depends on its EnemyType.
+ */
 public class Obstacle implements GameObject {
 
-    // Drawn size: matches the 64x64 cells in the sprite sheet, so the
-    // pixel art is shown 1:1 with no scaling (keeps it crisp)
+    // Size of a normal enemy (matches the 64x64 cells in the sprite sheet)
     public static final int WIDTH = 64;
     public static final int HEIGHT = 64;
-
-    // The face doesn't fill its whole cell, so the hitbox is a bit smaller
-    // than the image to keep collisions fair
-    private static final int HITBOX_INSET = 8;
-
-    private static final int SPRITE_SIZE = 64; // Cell size in the sprite sheet
     public static final double BASE_SPEED = 3; // Downward speed on wave 1
-    private static final Random RANDOM = new Random();
 
-    private int x;
-    private double y;
+    private static final double ZIGZAG_AMPLITUDE = 60;
+    private static final double ZIGZAG_FREQUENCY = 0.05;
+    private static final int SHOOT_INTERVAL = 90; // frames between Shooter shots
+    private static final int HIT_FLASH_FRAMES = 4;
+
+    private final EnemyType type;
+    private final Sprites sprites;
+    private final int frame;          // which face from the sprite sheet
+    private final int size;
     private final double speed;
-    private BufferedImage obstacleImage;
 
-    // Constructor initializes position and picks a random sprite from the sheet
-    public Obstacle(int startX, BufferedImage spriteSheet, double speed) {
+    private double x, y;
+    private double baseX;             // zigzag center line
+    private double dx;                // sideways drift (Minis)
+    private int age = 0;
+    private int health;
+    private int hitFlash = 0;
+    private int shootTimer;
+
+    public Obstacle(EnemyType type, double startX, double startY, Sprites sprites, double speedMult) {
+        this.type = type;
+        this.sprites = sprites;
+        this.frame = sprites != null ? sprites.randomFrame() : 0;
+        this.size = type.size;
+        this.speed = BASE_SPEED * type.speed * speedMult;
+        this.health = type.health;
         this.x = startX;
-        this.speed = speed;
-        this.y = -HEIGHT; // Start just above the screen so it slides in
+        this.y = startY;
+        this.shootTimer = 30 + (int) (Math.random() * SHOOT_INTERVAL);
 
-        if (spriteSheet != null) {
-            int spritesPerRow = spriteSheet.getWidth() / SPRITE_SIZE;
-            int spriteRows = spriteSheet.getHeight() / SPRITE_SIZE;
-            int spriteIndex = RANDOM.nextInt(spritesPerRow * spriteRows);
-            int sx = (spriteIndex % spritesPerRow) * SPRITE_SIZE;
-            int sy = (spriteIndex / spritesPerRow) * SPRITE_SIZE;
-            obstacleImage = spriteSheet.getSubimage(sx, sy, SPRITE_SIZE, SPRITE_SIZE);
+        if (type == EnemyType.ZIGZAG) {
+            // Keep the whole weave on screen
+            double min = ZIGZAG_AMPLITUDE;
+            double max = GamePanel.WIDTH - size - ZIGZAG_AMPLITUDE;
+            baseX = Math.max(min, Math.min(max, startX));
+            x = baseX;
         }
     }
 
-    // Move the obstacle downward each frame
-    public void update() {
-        y += speed;
+    // Spawn a new enemy just above the top of the screen
+    public static Obstacle spawnAtTop(EnemyType type, double x, Sprites sprites, double speedMult) {
+        return new Obstacle(type, x, -type.size, sprites, speedMult);
     }
 
-    // Check if the obstacle has gone off screen
+    public void setDrift(double dx) {
+        this.dx = dx;
+    }
+
+    @Override
+    public void update() {
+        age++;
+        y += speed;
+        if (hitFlash > 0) hitFlash--;
+        if (shootTimer > 0) shootTimer--;
+
+        if (type == EnemyType.ZIGZAG) {
+            x = baseX + Math.sin(age * ZIGZAG_FREQUENCY) * ZIGZAG_AMPLITUDE;
+        } else if (dx != 0) {
+            x += dx;
+            if (x < 0 || x + size > GamePanel.WIDTH) {
+                dx = -dx; // bounce off the walls
+                x = Math.max(0, Math.min(GamePanel.WIDTH - size, x));
+            }
+        }
+    }
+
+    // Shooters fire every few seconds while in the top part of the screen
+    public boolean readyToShoot() {
+        if (type != EnemyType.SHOOTER) return false;
+        if (y < 0 || y > GamePanel.HEIGHT * 0.6) return false;
+        if (shootTimer > 0) return false;
+        shootTimer = SHOOT_INTERVAL;
+        return true;
+    }
+
+    // Take one hit. Returns true if that destroyed it.
+    public boolean hit() {
+        health--;
+        hitFlash = HIT_FLASH_FRAMES;
+        return health <= 0;
+    }
+
     public boolean isOffScreen(int height) {
         return y > height;
     }
 
-    // Return bounding box for collision detection
+    // The face doesn't fill its whole sprite, so the hitbox is a bit smaller
     public Rectangle getBounds() {
-        return new Rectangle(x + HITBOX_INSET, (int) y + HITBOX_INSET,
-                WIDTH - HITBOX_INSET * 2, HEIGHT - HITBOX_INSET * 2);
+        int inset = size / 8;
+        return new Rectangle((int) x + inset, (int) y + inset, size - inset * 2, size - inset * 2);
     }
 
-    // Draw the obstacle (image if available, else red rectangle)
+    @Override
     public void draw(Graphics g) {
-        if (obstacleImage != null) {
+        BufferedImage img = sprites != null ? sprites.get(type, frame, hitFlash > 0) : null;
+        if (img != null) {
             Graphics2D g2d = (Graphics2D) g;
-            // Nearest-neighbor keeps pixel art sharp if it ever gets scaled
+            // Nearest-neighbor keeps the pixel art sharp (Minis are drawn at exactly half size)
             g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g2d.drawImage(obstacleImage, x, (int) y, WIDTH, HEIGHT, null);
+            g2d.drawImage(img, (int) x, (int) y, size, size, null);
         } else {
-            g.setColor(Color.RED);
-            g.fillRect(x, (int) y, WIDTH, HEIGHT);
+            g.setColor(hitFlash > 0 ? Color.WHITE : Color.getHSBColor(Math.max(0, type.hue), 0.8f, 0.9f));
+            g.fillOval((int) x, (int) y, size, size);
         }
     }
 
-    public int getX() {
-        return x;
-    }
-
-    public int getY() {
-        return (int) y;
-    }
+    public EnemyType getType() { return type; }
+    public int getX() { return (int) x; }
+    public int getY() { return (int) y; }
+    public int centerX() { return (int) x + size / 2; }
+    public int centerY() { return (int) y + size / 2; }
 }

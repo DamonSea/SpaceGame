@@ -59,7 +59,7 @@ public class GamePanel extends JPanel {
     private final List<PowerUp> powerUps = new ArrayList<>();
     private final Random random = new Random();
 
-    private final HighScore highScore = new HighScore();
+    private final Map<GameMode, HighScore> highScores = new EnumMap<>(GameMode.class);
     private final MusicPlayer music = new MusicPlayer("Sounds/music.wav");
     private final Settings settings = new Settings();
     private final CrtFilter crtFilter = new CrtFilter(WIDTH, HEIGHT);
@@ -86,6 +86,7 @@ public class GamePanel extends JPanel {
     private int rapidFireFrames = 0;
     private int spreadShotFrames = 0;
     private boolean newHighScore = false;
+    private int leakFlashFrames = 0;   // Defense: bottom line lights up when an enemy gets through
 
     public GamePanel() {
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
@@ -94,6 +95,7 @@ public class GamePanel extends JPanel {
 
         shipImage = Assets.loadImage("Images/Asteroid Destroyer.png");
         sprites = new Sprites(Assets.loadImage("Images/AngryGuy.png"));
+        for (GameMode m : GameMode.values()) highScores.put(m, new HighScore(m.highScoreFile));
 
         generateStaticStars(200);
 
@@ -126,10 +128,7 @@ public class GamePanel extends JPanel {
         if (input.consumeMute()) music.toggleMute();
 
         switch (gameState) {
-            case MENU -> {
-                if (tappedKey(KeyEvent.VK_O)) openOptions();
-                else if (input.isEnterPressed()) startGame();
-            }
+            case MENU -> updateMenu();
             case PLAYING -> {
                 if (input.consumePause()) {
                     gameState = GameState.PAUSED;
@@ -150,6 +149,28 @@ public class GamePanel extends JPanel {
                 if (input.isRestartPressed()) returnToMenu();
             }
         }
+    }
+
+    private GameMode mode() {
+        return settings.mode;
+    }
+
+    private HighScore highScore() {
+        return highScores.get(mode());
+    }
+
+    // Main menu: Left / Right picks the mode, O opens options, Enter starts
+    private void updateMenu() {
+        Integer k;
+        while ((k = input.pollTap()) != null) {
+            switch (k) {
+                case KeyEvent.VK_LEFT, KeyEvent.VK_A -> { settings.mode = mode().next(-1); settings.save(); }
+                case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> { settings.mode = mode().next(1); settings.save(); }
+                case KeyEvent.VK_O -> { openOptions(); return; }
+                default -> { }
+            }
+        }
+        if (input.isEnterPressed()) startGame();
     }
 
     // Reads all key presses since last frame; true if any of them was this key
@@ -228,6 +249,7 @@ public class GamePanel extends JPanel {
         rapidFireFrames = 0;
         spreadShotFrames = 0;
         newHighScore = false;
+        leakFlashFrames = 0;
         gameState = GameState.PLAYING;
         input.resetOneTimeActions();
     }
@@ -289,7 +311,8 @@ public class GamePanel extends JPanel {
     }
 
     private double spawnChance() {
-        return Math.min(MAX_SPAWN_CHANCE, BASE_SPAWN_CHANCE + SPAWN_CHANCE_PER_WAVE * (wave - 1));
+        double chance = Math.min(MAX_SPAWN_CHANCE, BASE_SPAWN_CHANCE + SPAWN_CHANCE_PER_WAVE * (wave - 1));
+        return chance * mode().spawnScale;
     }
 
     // Pick a random enemy type from the ones unlocked so far, using their weights
@@ -435,6 +458,10 @@ public class GamePanel extends JPanel {
             o.update();
             if (o.isOffScreen(HEIGHT)) {
                 it.remove();
+                if (mode() == GameMode.DEFENSE) {
+                    enemyGotThrough(o);
+                    if (gameState != GameState.PLAYING) return;
+                }
                 continue;
             }
 
@@ -502,10 +529,32 @@ public class GamePanel extends JPanel {
     private void updateEffects() {
         if (shakeFrames > 0) shakeFrames--;
         if (damageFlashFrames > 0) damageFlashFrames--;
+        if (leakFlashFrames > 0) leakFlashFrames--;
         for (Iterator<FloatingText> it = floatingTexts.iterator(); it.hasNext(); ) {
             FloatingText t = it.next();
             t.update();
             if (!t.isAlive()) it.remove();
+        }
+    }
+
+    // Defense mode: an enemy reached the bottom. Shields and dashing don't help here.
+    private void enemyGotThrough(Obstacle o) {
+        if (gameState != GameState.PLAYING) return;
+        int x = Math.max(24, Math.min(WIDTH - 24, o.centerX()));
+        floatingTexts.add(new FloatingText("-1", x, HEIGHT - 16, new Color(255, 80, 80)));
+        explosions.add(new ParticleExplosion(x, HEIGHT - 4, 14));
+        leakFlashFrames = 20;
+        player.takeDamage();
+        shakeFrames = SHAKE_FRAMES;
+        damageFlashFrames = DAMAGE_FLASH_FRAMES;
+        checkGameOver();
+    }
+
+    private void checkGameOver() {
+        if (player.getHealth() <= 0) {
+            gameState = GameState.GAME_OVER;
+            newHighScore = highScore().submit(score);
+            input.resetOneTimeActions();
         }
     }
 
@@ -521,11 +570,7 @@ public class GamePanel extends JPanel {
         player.takeDamage();
         shakeFrames = SHAKE_FRAMES;
         damageFlashFrames = DAMAGE_FLASH_FRAMES;
-        if (player.getHealth() <= 0) {
-            gameState = GameState.GAME_OVER;
-            newHighScore = highScore.submit(score);
-            input.resetOneTimeActions();
-        }
+        checkGameOver();
     }
 
     private void updateExplosions() {
@@ -595,6 +640,8 @@ public class GamePanel extends JPanel {
             g.fillRect(0, 0, WIDTH, HEIGHT);
         }
 
+        if (mode() == GameMode.DEFENSE) drawDefenseLine(g);
+
         if (gameState != GameState.GAME_OVER) {
             HUD.draw(g, score, player.getHealth(), player.hasShield(), wave);
             drawActivePowerUps(g);
@@ -632,8 +679,8 @@ public class GamePanel extends JPanel {
     }
 
     private void drawMenu(Graphics g) {
-        if (highScore.get() > 0) {
-            PixelFont.drawCentered(g, "HI " + HUD.formatScore(highScore.get()), WIDTH / 2, 28, 2, GOLD);
+        if (highScore().get() > 0) {
+            PixelFont.drawCentered(g, "HI " + HUD.formatScore(highScore().get()), WIDTH / 2, 28, 2, GOLD);
         }
 
         drawTitle(g, "STAR FIRE", 96, 8, TITLE_TOP, TITLE_BOTTOM);
@@ -653,14 +700,16 @@ public class GamePanel extends JPanel {
         drawMenuEnemy(g, EnemyType.ZIGZAG, WIDTH - 70 - 64, 206 - bob);
 
         if (blinkOn()) {
-            PixelFont.drawCentered(g, "PRESS ENTER", WIDTH / 2, 324, 3, Color.WHITE);
+            PixelFont.drawCentered(g, "PRESS ENTER", WIDTH / 2, 376, 2, Color.WHITE);
         }
 
         // Controls, as key icons
-        drawControlsRow(g, 398, Color.WHITE, Color.LIGHT_GRAY,
+        drawModePicker(g, 316);
+
+        drawControlsRow(g, 410, Color.WHITE, Color.LIGHT_GRAY,
                 new String[][]{{"←", "→"}, {"SPACE"}, {"↓"}},
                 new String[]{"MOVE", "FIRE", "DASH"});
-        drawControlsRow(g, 432, DIM, DIM,
+        drawControlsRow(g, 442, DIM, DIM,
                 new String[][]{{"P"}, {"M"}, {"O"}},
                 new String[]{"PAUSE", "MUSIC", "OPTIONS"});
     }
@@ -706,6 +755,29 @@ public class GamePanel extends JPanel {
             PixelFont.draw(g, actions[i], x, y + 4, 2, labelColor);
             x += PixelFont.width(actions[i], 2) + groupGap;
         }
+    }
+
+    // "<- CLASSIC ->" with the mode's one-line description under it
+    private void drawModePicker(Graphics g, int y) {
+        GameMode m = mode();
+        int scale = 3;
+        String name = m.label;
+        int nameW = PixelFont.width(name, scale);
+        PixelFont.drawCentered(g, name, WIDTH / 2, y, scale, m.color);
+        int nudge = (uiFrames / 15) % 2; // arrows bob a pixel to hint they're pressable
+        PixelFont.draw(g, "\u2190", WIDTH / 2 - nameW / 2 - 30 - nudge, y, scale, DIM);
+        PixelFont.draw(g, "\u2192", WIDTH / 2 + nameW / 2 + 15 + nudge, y, scale, DIM);
+        PixelFont.drawCentered(g, m.tagline, WIDTH / 2, y + 32, 2, DIM);
+    }
+
+    // Defense mode: the line enemies must not cross, glowing brighter when one gets through
+    private void drawDefenseLine(Graphics g) {
+        int pulse = (int) (40 + 25 * Math.sin(uiFrames * 0.08));
+        int alpha = Math.min(255, pulse + leakFlashFrames * 10);
+        g.setColor(new Color(255, 60, 70, alpha));
+        g.fillRect(0, HEIGHT - 3, WIDTH, 3);
+        g.setColor(new Color(255, 60, 70, alpha / 3));
+        g.fillRect(0, HEIGHT - 9, WIDTH, 6);
     }
 
     private void drawPause(Graphics g) {
@@ -758,13 +830,14 @@ public class GamePanel extends JPanel {
     private void drawGameOver(Graphics g) {
         drawTitle(g, "GAME OVER", 100, 6, new Color(255, 110, 110), new Color(200, 20, 60));
 
+        PixelFont.drawCentered(g, mode().label, WIDTH / 2, 160, 2, mode().color);
         PixelFont.drawCentered(g, "SCORE", WIDTH / 2, 186, 2, DIM);
         PixelFont.drawCentered(g, Integer.toString(score), WIDTH / 2, 208, 5, Color.WHITE);
 
         if (newHighScore) {
             if (blinkOn()) PixelFont.drawCentered(g, "NEW BEST!", WIDTH / 2, 268, 3, GOLD);
         } else {
-            PixelFont.drawCentered(g, "BEST " + highScore.get(), WIDTH / 2, 272, 2, GOLD);
+            PixelFont.drawCentered(g, "BEST " + highScore().get(), WIDTH / 2, 272, 2, GOLD);
         }
 
         long secs = elapsedMillis() / 1000;

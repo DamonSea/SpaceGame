@@ -8,18 +8,18 @@ import java.nio.file.Paths;
 
 /**
  * Saves the best score to a small file in your home folder
- * (~/.starfire/highscore.txt) so it survives closing the game.
+ * (~/.starfire/) so it survives closing the game. Each game mode has its own file.
  */
 public final class HighScore {
 
-    private static final Path FILE = Paths.get(System.getProperty("user.home"), ".starfire", "highscore.txt");
-
+    private final Path file;
     private int best;
 
-    public HighScore() {
+    public HighScore(String fileName) {
+        file = Paths.get(System.getProperty("user.home"), ".starfire", fileName);
         try {
-            if (Files.exists(FILE)) {
-                best = Integer.parseInt(Files.readString(FILE, StandardCharsets.UTF_8).trim());
+            if (Files.exists(file)) {
+                best = Integer.parseInt(Files.readString(file, StandardCharsets.UTF_8).trim());
             }
         } catch (IOException | NumberFormatException e) {
             best = 0; // missing or unreadable file: start fresh
@@ -35,8 +35,8 @@ public final class HighScore {
         if (score <= best) return false;
         best = score;
         try {
-            Files.createDirectories(FILE.getParent());
-            Files.writeString(FILE, Integer.toString(best), StandardCharsets.UTF_8);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, Integer.toString(best), StandardCharsets.UTF_8);
         } catch (IOException e) {
             System.err.println("Could not save high score: " + e.getMessage());
         }

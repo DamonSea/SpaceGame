@@ -8,6 +8,13 @@ An arcade space shooter written in Java Swing. Blast waves of angry faces, grab 
 
 Download the Mac or Windows app from the [Releases page](../../releases). Java is bundled inside, so there's nothing else to install.
 
+## Modes
+
+Pick a mode with ← / → on the main menu. Each mode has its own high score.
+
+- **Classic:** survive the waves.
+- **Defense:** don't let any enemy pass. Every enemy that reaches the bottom of the screen costs a heart, and shields and dashing don't protect you from these hits. Enemies spawn a little less often to make up for it.
+
 ## Controls
 
 | Action | Keys |

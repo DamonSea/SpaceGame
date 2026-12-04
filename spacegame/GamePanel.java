@@ -1,12 +1,9 @@
 package spacegame;
 
-import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.Timer;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.util.*;
 import java.util.List;
 
@@ -15,6 +12,9 @@ public class GamePanel extends JPanel {
     // Game constants
     public static final int WIDTH = 500;
     public static final int HEIGHT = 500;
+    private static final int FRAME_MS = 20;               // ~50 frames per second
+    private static final int FIRE_COOLDOWN_FRAMES = 25;   // 25 x 20ms = 0.5 seconds
+    private static final double SPAWN_CHANCE = 0.02;      // chance per frame to spawn an enemy
 
     // Input Manager
     private final InputManager input = new InputManager();
@@ -32,19 +32,17 @@ public class GamePanel extends JPanel {
     private final List<Star> stars = new ArrayList<>();
     private final List<ParticleExplosion> explosions = new ArrayList<>();
     private final List<AfterImage> afterImages = new ArrayList<>();
-
+    private final Random random = new Random();
 
     private final HUD hud = new HUD();
-    private final List<GameObject> gameObjects = new ArrayList<>();
-
 
     // UI
     private final Timer timer;
     private int score = 0;
     private long startTime, elapsedTime;
 
-    // Input state
-    private boolean isFiring = false;
+    // Cooldowns / effects (counted in frames)
+    private int fireCooldown = 0;
     private int dashTrailFramesLeft = 0;
 
     public GamePanel() {
@@ -54,29 +52,23 @@ public class GamePanel extends JPanel {
         setLayout(null);
         add(hud.getLabel());
 
-        try {
-            shipImage = ImageIO.read(new File("Images/Asteroid Destroyer.png"));
-            spriteSheet = ImageIO.read(new File("Images/AngryGuy.png"));
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        shipImage = Assets.loadImage("Images/Asteroid Destroyer.png");
+        spriteSheet = Assets.loadImage("Images/AngryGuy.png");
 
         generateStaticStars(200);
         updateHUD();
 
-        timer = new Timer(20, e -> {
+        timer = new Timer(FRAME_MS, e -> {
             update();
             repaint();
         });
         timer.start();
-
     }
 
     private void generateStaticStars(int count) {
         stars.clear();
-        Random r = new Random();
         for (int i = 0; i < count; i++) {
-            stars.add(new Star(r.nextInt(WIDTH), r.nextInt(HEIGHT)));
+            stars.add(new Star(random.nextInt(WIDTH), random.nextInt(HEIGHT)));
         }
     }
 
@@ -88,80 +80,80 @@ public class GamePanel extends JPanel {
         hud.update(score, health, time);
     }
 
-
     private void update() {
-
-        if (player == null || projectile == null) {
-            initializeGameObjects();
-            return;
+        switch (gameState) {
+            case MENU -> {
+                if (input.isEnterPressed()) startGame();
+            }
+            case PLAYING -> updatePlaying();
+            case GAME_OVER -> {
+                // Let explosions finish on the Game Over screen, but nothing else moves
+                updateExplosions();
+                if (input.isRestartPressed()) returnToMenu();
+            }
         }
+    }
 
-        if (gameState == GameState.MENU && input.isEnterPressed()) {
-            initializeGameObjects();
-            startTime = System.currentTimeMillis();
-            gameState = GameState.PLAYING;
-            input.resetOneTimeActions();
-        }
+    private void startGame() {
+        player = new Player(WIDTH / 2 - Player.WIDTH / 2, HEIGHT - Player.HEIGHT - 20);
+        player.setSprite(shipImage);
+        projectile = new Projectile();
+        obstacles.clear();
+        explosions.clear();
+        afterImages.clear();
+        score = 0;
+        elapsedTime = 0;
+        fireCooldown = 0;
+        dashTrailFramesLeft = 0;
+        startTime = System.currentTimeMillis();
+        gameState = GameState.PLAYING;
+        input.resetOneTimeActions();
+        updateHUD();
+    }
 
-        if (gameState == GameState.GAME_OVER && input.isRestartPressed()) {
-            player = null;
-            projectile = null;
-            obstacles.clear();
-            explosions.clear();
-            score = 0;
-            elapsedTime = 0;
-            gameState = GameState.MENU;
-            updateHUD();
-            input.resetOneTimeActions();
-        }
+    private void returnToMenu() {
+        player = null;
+        projectile = null;
+        obstacles.clear();
+        explosions.clear();
+        afterImages.clear();
+        score = 0;
+        elapsedTime = 0;
+        gameState = GameState.MENU;
+        input.resetOneTimeActions();
+        updateHUD();
+    }
 
-        for (GameObject obj : gameObjects) {
-            obj.update();
+    private void updatePlaying() {
+        player.update();
+        projectile.update();
+        if (fireCooldown > 0) fireCooldown--;
+
+        handleInput();
+
+        // Dash input
+        if (input.isDashPressed() && player.canDash()) {
+            boolean dashed = false;
+            if (input.isLeftPressed()) { player.dashLeft(); dashed = true; }
+            else if (input.isRightPressed()) { player.dashRight(WIDTH); dashed = true; }
+            if (dashed) dashTrailFramesLeft = 6;
         }
 
         if (dashTrailFramesLeft > 0) {
             afterImages.add(new AfterImage(player.getX(), player.getY()));
             dashTrailFramesLeft--;
         }
-
-        handleInput();
-        updateObstacles();
-        updateExplosions();
-        spawnObstaclesRandomly();
-        updateHUD();
+        updateAfterImages();
 
         // Fire projectile
         if (input.isFirePressed()) {
             fireProjectileIfPossible();
         }
 
-        // Dash input
-        if (input.isDashPressed() && player != null && player.canDash()) {
-            if (input.isLeftPressed()) player.dashLeft();
-            if (input.isRightPressed()) player.dashRight(WIDTH);
-            dashTrailFramesLeft = 6;
-        }
-
-    }
-
-
-
-    private void initializeGameObjects() {
-        player = new Player(WIDTH / 2 - Player.WIDTH / 2, HEIGHT - Player.HEIGHT - 20);
-
-//        player.setSprite(shipImage); // Adds Ship Image
-
-        projectile = new Projectile();
-        obstacles.clear();
-        explosions.clear();
-        gameObjects.clear();
-
-        gameObjects.add(player);
-        gameObjects.add(projectile);
-        gameObjects.addAll(obstacles); // (this will be updated dynamically later)
-        score = 0;
+        spawnObstaclesRandomly();
+        updateObstacles();
+        updateExplosions();
         updateHUD();
-
     }
 
     private void handleInput() {
@@ -181,15 +173,17 @@ public class GamePanel extends JPanel {
             if (player.getBounds().intersects(o.getBounds())) {
                 explosions.add(new ParticleExplosion(player.getX() + Player.WIDTH / 2, player.getY() + Player.HEIGHT / 2));
                 player.takeDamage();
+                it.remove();
                 if (player.getHealth() <= 0) {
                     elapsedTime = System.currentTimeMillis() - startTime;
                     gameState = GameState.GAME_OVER;
+                    input.resetOneTimeActions();
+                    return;
                 }
-                it.remove();
                 continue;
             }
             if (projectile.isVisible() && projectile.getBounds().intersects(o.getBounds())) {
-                explosions.add(new ParticleExplosion(o.getX(), o.getY()));
+                explosions.add(new ParticleExplosion(o.getX() + Obstacle.WIDTH / 2, o.getY() + Obstacle.HEIGHT / 2));
                 projectile.hide();
                 it.remove();
                 playPopSound();
@@ -206,14 +200,18 @@ public class GamePanel extends JPanel {
         }
     }
 
+    private void updateAfterImages() {
+        for (Iterator<AfterImage> it = afterImages.iterator(); it.hasNext(); ) {
+            AfterImage a = it.next();
+            a.alpha -= 0.1f;
+            if (a.alpha <= 0) it.remove();
+        }
+    }
+
     private void spawnObstaclesRandomly() {
-        if (Math.random() < 0.02) {
-            int x = new Random().nextInt(WIDTH - Obstacle.WIDTH);
-
-            Obstacle o = new Obstacle(x, spriteSheet);
-            obstacles.add(o);
-            gameObjects.add(o);
-
+        if (random.nextDouble() < SPAWN_CHANCE) {
+            int x = random.nextInt(WIDTH - Obstacle.WIDTH);
+            obstacles.add(new Obstacle(x, spriteSheet));
         }
     }
 
@@ -229,17 +227,15 @@ public class GamePanel extends JPanel {
             g.fillOval(s.getX(), s.getY(), 2, 2);
         }
 
-
         if (gameState == GameState.MENU) {
             drawMenu(g);
             return;
         }
 
-        drawPlayerAndEffects(g);
-        for (GameObject obj : gameObjects) {
-            obj.draw(g);
-        }
-
+        drawDashTrail(g);
+        if (gameState == GameState.PLAYING) player.draw(g);
+        projectile.draw(g);
+        for (Obstacle o : obstacles) o.draw(g);
         for (ParticleExplosion pe : explosions) pe.draw(g);
 
         if (gameState == GameState.GAME_OVER) drawGameOver(g);
@@ -269,23 +265,16 @@ public class GamePanel extends JPanel {
         }
     }
 
-
-    private void drawPlayerAndEffects(Graphics g) {
-        if (player != null && shipImage != null) {
-            Graphics2D g2d = (Graphics2D) g;
-            for (Iterator<AfterImage> it = afterImages.iterator(); it.hasNext(); ) {
-                AfterImage a = it.next();
-                Composite original = g2d.getComposite();
-                g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, a.alpha));
-                float hue = (1.0f - a.alpha) * 0.8f;
-                g2d.setColor(Color.getHSBColor(hue, 1.0f, 1.0f));
-                g2d.fillRect(a.x, a.y, Player.WIDTH, Player.HEIGHT);
-                g2d.setComposite(original);
-                a.alpha -= 0.1f;
-                if (a.alpha <= 0) it.remove();
-            }
-            g.drawImage(shipImage, player.getX(), player.getY(), null);
+    private void drawDashTrail(Graphics g) {
+        Graphics2D g2d = (Graphics2D) g;
+        Composite original = g2d.getComposite();
+        for (AfterImage a : afterImages) {
+            g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0f, a.alpha)));
+            float hue = (1.0f - a.alpha) * 0.8f;
+            g2d.setColor(Color.getHSBColor(hue, 1.0f, 1.0f));
+            g2d.fillRect(a.x, a.y, Player.WIDTH, Player.HEIGHT);
         }
+        g2d.setComposite(original);
     }
 
     private void drawGameOver(Graphics g) {
@@ -303,28 +292,23 @@ public class GamePanel extends JPanel {
         g.drawString(restart, (WIDTH - fm.stringWidth(restart)) / 2, HEIGHT / 2 + 60);
     }
 
+    // Uses a frame counter instead of a background thread, so all game
+    // state stays on the Swing thread
     private void fireProjectileIfPossible() {
-        if (!isFiring && player != null) {
+        if (fireCooldown == 0 && !projectile.isVisible()) {
             projectile.fire(player.getX() + Player.WIDTH / 2 - Projectile.WIDTH / 2, player.getY());
             playFireSound();
-            isFiring = true;
-            new Thread(() -> {
-                try {
-                    Thread.sleep(500);
-                } catch (InterruptedException ignored) {}
-                isFiring = false;
-            }).start();
+            fireCooldown = FIRE_COOLDOWN_FRAMES;
         }
     }
 
     private void playFireSound() {
-        SoundPlayer.play("/Sounds/pewpew.wav");
+        SoundPlayer.play("Sounds/pewpew.wav");
     }
 
     private void playPopSound() {
-        SoundPlayer.play("/Sounds/poppy.wav");
+        SoundPlayer.play("Sounds/poppy.wav");
     }
-
 
     // Inner class to manage dash afterimages
     private static class AfterImage {

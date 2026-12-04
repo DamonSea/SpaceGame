@@ -4,6 +4,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 
 public class InputManager implements KeyListener {
+    // Held keys (true as long as the key is down)
     private boolean leftPressed = false;
     private boolean rightPressed = false;
     private boolean firePressed = false;
@@ -11,15 +12,21 @@ public class InputManager implements KeyListener {
     private boolean enterPressed = false;
     private boolean restartPressed = false;
 
+    // One-shot keys (true once per key press, cleared when read)
+    private boolean pauseTapped = false;
+    private boolean muteTapped = false;
+
     @Override
     public void keyPressed(KeyEvent e) {
         switch (e.getKeyCode()) {
             case KeyEvent.VK_LEFT, KeyEvent.VK_A -> leftPressed = true;
             case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> rightPressed = true;
-            case KeyEvent.VK_UP, KeyEvent.VK_W -> firePressed = true;
+            case KeyEvent.VK_UP, KeyEvent.VK_W, KeyEvent.VK_SPACE -> firePressed = true;
             case KeyEvent.VK_DOWN, KeyEvent.VK_S -> dashPressed = true;
             case KeyEvent.VK_ENTER -> enterPressed = true;
             case KeyEvent.VK_R -> restartPressed = true;
+            case KeyEvent.VK_P, KeyEvent.VK_ESCAPE -> pauseTapped = true;
+            case KeyEvent.VK_M -> muteTapped = true;
         }
     }
 
@@ -28,7 +35,7 @@ public class InputManager implements KeyListener {
         switch (e.getKeyCode()) {
             case KeyEvent.VK_LEFT, KeyEvent.VK_A -> leftPressed = false;
             case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> rightPressed = false;
-            case KeyEvent.VK_UP, KeyEvent.VK_W -> firePressed = false;
+            case KeyEvent.VK_UP, KeyEvent.VK_W, KeyEvent.VK_SPACE -> firePressed = false;
             case KeyEvent.VK_DOWN, KeyEvent.VK_S -> dashPressed = false;
             case KeyEvent.VK_ENTER -> enterPressed = false;
             case KeyEvent.VK_R -> restartPressed = false;
@@ -46,9 +53,24 @@ public class InputManager implements KeyListener {
     public boolean isEnterPressed() { return enterPressed; }
     public boolean isRestartPressed() { return restartPressed; }
 
-    // Optional: call this each frame to "consume" one-time presses like ENTER or R
+    // Returns true once per press of P / Esc
+    public boolean consumePause() {
+        boolean t = pauseTapped;
+        pauseTapped = false;
+        return t;
+    }
+
+    // Returns true once per press of M
+    public boolean consumeMute() {
+        boolean t = muteTapped;
+        muteTapped = false;
+        return t;
+    }
+
+    // Call when switching screens so a held key doesn't carry over
     public void resetOneTimeActions() {
         enterPressed = false;
         restartPressed = false;
+        pauseTapped = false;
     }
 }

@@ -10,7 +10,12 @@ class ParticleExplosion {
 
     // Create a burst of particles at (x, y)
     public ParticleExplosion(int x, int y) {
-        for (int i = 0; i < 20; i++) {
+        this(x, y, 20);
+    }
+
+    // Smaller bursts (e.g. a tank getting chipped) use fewer particles
+    public ParticleExplosion(int x, int y, int count) {
+        for (int i = 0; i < count; i++) {
             particles.add(new Particle(x, y));
         }
     }

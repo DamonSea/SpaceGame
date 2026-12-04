@@ -16,15 +16,18 @@ public class Obstacle implements GameObject {
     private static final int HITBOX_INSET = 8;
 
     private static final int SPRITE_SIZE = 64; // Cell size in the sprite sheet
-    private static final int SPEED = 3;        // Downward movement speed
+    public static final double BASE_SPEED = 3; // Downward speed on wave 1
     private static final Random RANDOM = new Random();
 
-    private int x, y;
+    private int x;
+    private double y;
+    private final double speed;
     private BufferedImage obstacleImage;
 
     // Constructor initializes position and picks a random sprite from the sheet
-    public Obstacle(int startX, BufferedImage spriteSheet) {
+    public Obstacle(int startX, BufferedImage spriteSheet, double speed) {
         this.x = startX;
+        this.speed = speed;
         this.y = -HEIGHT; // Start just above the screen so it slides in
 
         if (spriteSheet != null) {
@@ -39,7 +42,7 @@ public class Obstacle implements GameObject {
 
     // Move the obstacle downward each frame
     public void update() {
-        y += SPEED;
+        y += speed;
     }
 
     // Check if the obstacle has gone off screen
@@ -49,7 +52,7 @@ public class Obstacle implements GameObject {
 
     // Return bounding box for collision detection
     public Rectangle getBounds() {
-        return new Rectangle(x + HITBOX_INSET, y + HITBOX_INSET,
+        return new Rectangle(x + HITBOX_INSET, (int) y + HITBOX_INSET,
                 WIDTH - HITBOX_INSET * 2, HEIGHT - HITBOX_INSET * 2);
     }
 
@@ -60,10 +63,10 @@ public class Obstacle implements GameObject {
             // Nearest-neighbor keeps pixel art sharp if it ever gets scaled
             g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g2d.drawImage(obstacleImage, x, y, WIDTH, HEIGHT, null);
+            g2d.drawImage(obstacleImage, x, (int) y, WIDTH, HEIGHT, null);
         } else {
             g.setColor(Color.RED);
-            g.fillRect(x, y, WIDTH, HEIGHT);
+            g.fillRect(x, (int) y, WIDTH, HEIGHT);
         }
     }
 
@@ -72,6 +75,6 @@ public class Obstacle implements GameObject {
     }
 
     public int getY() {
-        return y;
+        return (int) y;
     }
 }

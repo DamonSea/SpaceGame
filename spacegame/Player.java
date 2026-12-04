@@ -9,12 +9,14 @@ public class Player implements GameObject {
     public static final int HEIGHT = 40;
 
     private static final int SPEED = 5;
-    private static final int DASH_DISTANCE = 50;
-    private static final int DASH_COOLDOWN_FRAMES = 40; // 40 frames x 20ms = 0.8 seconds
+    private static final int DASH_DISTANCE = 60;
+    private static final int DASH_COOLDOWN_FRAMES = 40;   // 0.8 seconds
+    private static final int DASH_INVINCIBLE_FRAMES = 15; // 0.3 seconds of dodge
 
     private int x, y;
     private int health = 3;
     private int dashCooldown = 0;
+    private int dashInvincible = 0;
 
     private BufferedImage sprite;
 
@@ -23,49 +25,55 @@ public class Player implements GameObject {
         this.y = y;
     }
 
-    // Allow GamePanel to pass in the sprite
     public void setSprite(BufferedImage sprite) {
         this.sprite = sprite;
     }
 
     public void moveLeft() {
         x -= SPEED;
-        clamp(GamePanel.WIDTH);
+        clamp();
     }
 
-    public void moveRight(int panelWidth) {
+    public void moveRight() {
         x += SPEED;
-        clamp(panelWidth);
+        clamp();
     }
 
     public void dashLeft() {
         x -= DASH_DISTANCE;
-        clamp(GamePanel.WIDTH);
-        dashCooldown = DASH_COOLDOWN_FRAMES;
+        startDash();
     }
 
-    public void dashRight(int panelWidth) {
+    public void dashRight() {
         x += DASH_DISTANCE;
-        clamp(panelWidth);
+        startDash();
+    }
+
+    private void startDash() {
+        clamp();
         dashCooldown = DASH_COOLDOWN_FRAMES;
+        dashInvincible = DASH_INVINCIBLE_FRAMES;
     }
 
-    private void clamp(int panelWidth) {
+    private void clamp() {
         if (x < 0) x = 0;
-        if (x + WIDTH > panelWidth) x = panelWidth - WIDTH;
+        if (x + WIDTH > GamePanel.WIDTH) x = GamePanel.WIDTH - WIDTH;
     }
 
-    public boolean canDash() {
-        return dashCooldown == 0;
+    public boolean canDash() { return dashCooldown == 0; }
+
+    // 0 = just dashed, 1 = ready again
+    public float dashCharge() {
+        return 1f - (float) dashCooldown / DASH_COOLDOWN_FRAMES;
     }
 
-    public void takeDamage() {
-        health--;
-    }
+    public boolean isDashing() { return dashInvincible > 0; }
 
-    public int getHealth() {
-        return health;
-    }
+    // True when enemies and bullets can't hurt the ship
+    public boolean isInvincible() { return isDashing(); }
+
+    public void takeDamage() { health--; }
+    public int getHealth() { return health; }
 
     public Rectangle getBounds() {
         return new Rectangle(x, y, WIDTH, HEIGHT);
@@ -73,10 +81,13 @@ public class Player implements GameObject {
 
     public int getX() { return x; }
     public int getY() { return y; }
+    public int centerX() { return x + WIDTH / 2; }
+    public int centerY() { return y + HEIGHT / 2; }
 
     @Override
     public void update() {
         if (dashCooldown > 0) dashCooldown--;
+        if (dashInvincible > 0) dashInvincible--;
     }
 
     @Override
@@ -89,6 +100,15 @@ public class Player implements GameObject {
         } else {
             g.setColor(Color.WHITE);
             g.fillRect(x, y, WIDTH, HEIGHT);
+        }
+
+        // Dash cooldown bar under the ship (only while recharging)
+        if (!canDash()) {
+            int barW = WIDTH, barH = 4, barX = x, barY = y + HEIGHT + 8;
+            g.setColor(new Color(60, 60, 60));
+            g.fillRect(barX, barY, barW, barH);
+            g.setColor(Color.getHSBColor(dashCharge() * 0.8f, 1f, 1f));
+            g.fillRect(barX, barY, (int) (barW * dashCharge()), barH);
         }
     }
 }

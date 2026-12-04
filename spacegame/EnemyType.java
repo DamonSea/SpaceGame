@@ -28,6 +28,11 @@ public enum EnemyType {
     public final int unlockWave;
     public final int weight;
 
+    // Main color of this enemy, used for its explosion and its name on the wave banner
+    public java.awt.Color color() {
+        return hue < 0 ? new java.awt.Color(225, 45, 55) : java.awt.Color.getHSBColor(hue, 0.8f, 1f);
+    }
+
     EnemyType(String displayName, float hue, int health, double speed,
               int points, int size, int unlockWave, int weight) {
         this.displayName = displayName;

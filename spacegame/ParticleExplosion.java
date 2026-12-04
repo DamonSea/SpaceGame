@@ -20,6 +20,13 @@ class ParticleExplosion {
         }
     }
 
+    // A burst in a specific color (enemies explode in their own color)
+    public ParticleExplosion(int x, int y, int count, Color color) {
+        for (int i = 0; i < count; i++) {
+            particles.add(new Particle(x, y, color));
+        }
+    }
+
     // Update all particles and remove dead ones
     public void update() {
         for (Particle p : particles) {

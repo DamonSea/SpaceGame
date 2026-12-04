@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates Star Fire's background music and power-up sound as .wav files.
 
-Writes Sounds/music.wav (a looping chiptune, ~26 s) and Sounds/powerup.wav.
+Writes Sounds/music.wav (a looping chiptune, ~26 s), Sounds/powerup.wav and Sounds/dash.wav.
 Re-run it after changing the notes below. Needs numpy.
 """
 import os
@@ -130,3 +130,19 @@ pu = np.zeros(int(RATE * 0.35))
 for i, n in enumerate([72, 76, 79, 84, 88]):
     place(pu, square(freq(n), 0.07, duty=0.25, vol=0.3), i * 0.05)
 write(os.path.join(SOUNDS, "powerup.wav"), pu)
+
+# Dash: a quick airy whoosh (filtered noise sweeping up then down) with a soft rising zip
+dur = 0.32
+n = int(RATE * dur)
+t = np.arange(n) / RATE
+raw = np.random.default_rng(7).uniform(-1, 1, n)
+whoosh = np.zeros(n)
+y = 0.0
+for i in range(n):
+    # one-pole low-pass whose cutoff opens up quickly then closes again
+    k = 0.04 + 0.5 * np.sin(np.pi * min(1.0, i / n * 1.4)) ** 2
+    y += k * (raw[i] - y)
+    whoosh[i] = y
+env = np.minimum(1, t / 0.02) * np.exp(-t * 9)
+zip_ = np.sin(2 * np.pi * np.cumsum(300 + 900 * t / dur) / RATE) * 0.12 * np.exp(-t * 14)
+write(os.path.join(SOUNDS, "dash.wav"), whoosh * env * 1.6 + zip_)

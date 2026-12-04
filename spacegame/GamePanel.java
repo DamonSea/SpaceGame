@@ -36,7 +36,10 @@ public class GamePanel extends JPanel {
     // Power-ups
     private static final double DROP_CHANCE = 0.10;      // chance a killed enemy drops one
     private static final double TANK_DROP_CHANCE = 0.35; // tanks are worth the effort
-    private static final int RAPID_FIRE_COOLDOWN = 4;    // ~12 shots per second
+    // Rapid Fire stacks too: frames between shots at stack 1, 2 and 3 (~12, ~17, 25 shots per second)
+    private static final int[] RAPID_FIRE_COOLDOWNS = {4, 3, 2};
+    private static final int MAX_RAPID_LEVEL = RAPID_FIRE_COOLDOWNS.length;
+    private static final int FIRE_SOUND_GAP = 4;         // don't play "pew" more than ~12 times a second
     private static final double SPREAD_ANGLE = 2.5;      // sideways speed added per step out from the center
     private static final int MAX_SPREAD_LEVEL = 4;       // stacks up to 4: 3, 5, 7, then 9 shots
 
@@ -93,6 +96,9 @@ public class GamePanel extends JPanel {
     private int shakeFrames = 0;
     private int damageFlashFrames = 0;
     private int rapidFireFrames = 0;
+    private int rapidLevel = 0;       // grabbing Rapid Fire again while it's active stacks it
+    private int fireSoundCooldown = 0;
+    private int multiplierPulse = 0;  // the HUD multiplier pops when it goes up
     private int spreadShotFrames = 0;
     private int spreadLevel = 0;      // grabbing Spread Shot again while it's active stacks it
     private boolean newHighScore = false;
@@ -301,6 +307,8 @@ public class GamePanel extends JPanel {
         shakeFrames = 0;
         damageFlashFrames = 0;
         rapidFireFrames = 0;
+        rapidLevel = 0;
+        multiplierPulse = 0;
         spreadShotFrames = 0;
         spreadLevel = 0;
         newHighScore = false;
@@ -424,8 +432,17 @@ public class GamePanel extends JPanel {
                         side * SPREAD_ANGLE * i, settings.shotStyle, settings.shotColor));
             }
         }
-        playFireSound();
-        fireCooldown = rapidFireFrames > 0 ? RAPID_FIRE_COOLDOWN : FIRE_COOLDOWN_FRAMES;
+        if (fireSoundCooldown == 0) {
+            playFireSound();
+            fireSoundCooldown = FIRE_SOUND_GAP;
+        }
+        fireCooldown = rapidLevel > 0 ? RAPID_FIRE_COOLDOWNS[rapidLevel - 1] : FIRE_COOLDOWN_FRAMES;
+    }
+
+    // Score multiplier: one step for every power-up stack you have going
+    // (Spread x2 + Rapid x1 = x3). Back to x1 when the timers run out.
+    private int scoreMultiplier() {
+        return Math.max(1, spreadLevel + rapidLevel);
     }
 
     // ------------------------------------------------------------------
@@ -452,7 +469,12 @@ public class GamePanel extends JPanel {
     }
 
     private void updatePowerUps() {
-        if (rapidFireFrames > 0) rapidFireFrames--;
+        if (fireSoundCooldown > 0) fireSoundCooldown--;
+        if (multiplierPulse > 0) multiplierPulse--;
+        if (rapidFireFrames > 0) {
+            rapidFireFrames--;
+            if (rapidFireFrames == 0) rapidLevel = 0; // ran out: back to normal fire rate
+        }
         if (spreadShotFrames > 0) {
             spreadShotFrames--;
             if (spreadShotFrames == 0) spreadLevel = 0; // ran out: back to a single shot
@@ -472,7 +494,10 @@ public class GamePanel extends JPanel {
 
     private void collect(PowerUpType type) {
         switch (type) {
-            case RAPID -> rapidFireFrames = type.duration;
+            case RAPID -> {
+                rapidLevel = Math.min(MAX_RAPID_LEVEL, rapidLevel + 1);
+                rapidFireFrames = type.duration; // stacking also refreshes the timer
+            }
             case SPREAD -> {
                 spreadLevel = Math.min(MAX_SPREAD_LEVEL, spreadLevel + 1);
                 spreadShotFrames = type.duration; // stacking also refreshes the timer
@@ -482,6 +507,8 @@ public class GamePanel extends JPanel {
         }
         String label = type.displayName + "!";
         if (type == PowerUpType.SPREAD && spreadLevel > 1) label = "Spread x" + spreadLevel + "!";
+        if (type == PowerUpType.RAPID && rapidLevel > 1) label = "Rapid x" + rapidLevel + "!";
+        if (type == PowerUpType.SPREAD || type == PowerUpType.RAPID) multiplierPulse = 20;
         floatingTexts.add(new FloatingText(label, player.centerX(), player.getY() - 10, type.color));
         SoundPlayer.play("Sounds/powerup.wav");
     }
@@ -592,8 +619,10 @@ public class GamePanel extends JPanel {
         EnemyType type = o.getType();
         explosions.add(new ParticleExplosion(o.centerX(), o.centerY(), type.size >= 64 ? 24 : 12, type.color()));
         playPopSound();
-        score += type.points;
-        floatingTexts.add(new FloatingText("+" + type.points, o.centerX(), o.getY(), Color.YELLOW));
+        int points = type.points * scoreMultiplier();
+        score += points;
+        floatingTexts.add(new FloatingText("+" + points, o.centerX(), o.getY(),
+                scoreMultiplier() > 1 ? new Color(255, 170, 40) : Color.YELLOW));
         maybeDropPowerUp(o);
 
         // Splitters break into two Minis that drift apart
@@ -734,7 +763,7 @@ public class GamePanel extends JPanel {
         if (mode() == GameMode.DEFENSE) drawDefenseLine(g);
 
         if (gameState != GameState.GAME_OVER) {
-            HUD.draw(g, score, player.getHealth(), player.hasShield(), wave);
+            HUD.draw(g, score, player.getHealth(), player.hasShield(), wave, scoreMultiplier(), multiplierPulse);
             drawActivePowerUps(g);
         }
         if (waveBannerFrames > 0 && gameState == GameState.PLAYING) drawWaveBanner(g);
@@ -981,9 +1010,8 @@ public class GamePanel extends JPanel {
             g.fillRect(28, y + 4, 60, 6);
             g.setColor(type.color);
             g.fillRect(28, y + 4, 60 * frames / type.duration, 6);
-            if (type == PowerUpType.SPREAD && spreadLevel > 1) {
-                PixelFont.draw(g, "x" + spreadLevel, 94, y, 2, type.color);
-            }
+            int level = type == PowerUpType.SPREAD ? spreadLevel : rapidLevel;
+            if (level > 1) PixelFont.draw(g, "x" + level, 94, y, 2, type.color);
             y -= 20;
         }
         if (music.isMuted()) {

@@ -55,12 +55,8 @@ public class PowerUp implements GameObject {
         g2d.setStroke(new BasicStroke(2.5f));
         g2d.drawOval((int) x, (int) y, SIZE, SIZE);
 
-        g2d.setFont(new Font("Dialog", Font.BOLD, 14));
-        FontMetrics fm = g2d.getFontMetrics();
-        g2d.drawString(type.symbol, (int) x + (SIZE - fm.stringWidth(type.symbol)) / 2,
-                (int) y + (SIZE + fm.getAscent() - fm.getDescent()) / 2);
-
         g2d.setStroke(new BasicStroke(1f));
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        PixelFont.drawCentered(g2d, type.symbol, (int) x + SIZE / 2 + 1, (int) y + (SIZE - PixelFont.height(2)) / 2, 2, c);
     }
 }

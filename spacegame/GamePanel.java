@@ -58,7 +58,6 @@ public class GamePanel extends JPanel {
     private final List<PowerUp> powerUps = new ArrayList<>();
     private final Random random = new Random();
 
-    private final HUD hud = new HUD();
     private final HighScore highScore = new HighScore();
     private final MusicPlayer music = new MusicPlayer("Sounds/music.wav");
 
@@ -68,7 +67,8 @@ public class GamePanel extends JPanel {
     private int playFrames = 0;   // frames spent playing (pauses don't count)
     private int wave = 1;
     private int waveBannerFrames = 0;
-    private String waveBannerSubtitle = null;
+    private EnemyType waveBannerEnemy = null;   // new enemy announced with the wave
+    private int uiFrames = 0;                    // drives blinking and bobbing on menus
 
     // Cooldowns / effects (counted in frames)
     private int fireCooldown = 0;
@@ -83,14 +83,11 @@ public class GamePanel extends JPanel {
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setFocusable(true);
         addKeyListener(input);
-        setLayout(null);
-        add(hud.getLabel());
 
         shipImage = Assets.loadImage("Images/Asteroid Destroyer.png");
         sprites = new Sprites(Assets.loadImage("Images/AngryGuy.png"));
 
         generateStaticStars(200);
-        updateHUD();
 
         timer = new Timer(FRAME_MS, e -> {
             update();
@@ -111,16 +108,13 @@ public class GamePanel extends JPanel {
         return (long) playFrames * FRAME_MS;
     }
 
-    private void updateHUD() {
-        int health = (player != null) ? player.getHealth() : 0;
-        hud.update(score, health, elapsedMillis(), wave);
-    }
 
     // ------------------------------------------------------------------
     // Main loop
     // ------------------------------------------------------------------
 
     private void update() {
+        uiFrames++;
         if (input.consumeMute()) music.toggleMute();
 
         switch (gameState) {
@@ -154,7 +148,7 @@ public class GamePanel extends JPanel {
         playFrames = 0;
         wave = 1;
         waveBannerFrames = WAVE_BANNER_FRAMES;
-        waveBannerSubtitle = null;
+        waveBannerEnemy = null;
         fireCooldown = 0;
         dashTrailFramesLeft = 0;
         shakeFrames = 0;
@@ -164,7 +158,6 @@ public class GamePanel extends JPanel {
         newHighScore = false;
         gameState = GameState.PLAYING;
         input.resetOneTimeActions();
-        updateHUD();
     }
 
     private void returnToMenu() {
@@ -175,7 +168,6 @@ public class GamePanel extends JPanel {
         wave = 1;
         gameState = GameState.MENU;
         input.resetOneTimeActions();
-        updateHUD();
     }
 
     private void clearWorld() {
@@ -205,7 +197,6 @@ public class GamePanel extends JPanel {
         updatePowerUps();
         updateExplosions();
         updateEffects();
-        updateHUD();
     }
 
     // ------------------------------------------------------------------
@@ -217,9 +208,9 @@ public class GamePanel extends JPanel {
         if (newWave != wave) {
             wave = newWave;
             waveBannerFrames = WAVE_BANNER_FRAMES;
-            waveBannerSubtitle = null;
+            waveBannerEnemy = null;
             for (EnemyType t : EnemyType.values()) {
-                if (t.unlockWave == wave) waveBannerSubtitle = "New enemy: " + t.displayName + "!";
+                if (t.unlockWave == wave) waveBannerEnemy = t;
             }
         }
         if (waveBannerFrames > 0) waveBannerFrames--;
@@ -520,68 +511,144 @@ public class GamePanel extends JPanel {
             g.fillRect(0, 0, WIDTH, HEIGHT);
         }
 
-        if (gameState != GameState.GAME_OVER) drawActivePowerUps(g);
+        if (gameState != GameState.GAME_OVER) {
+            HUD.draw(g, score, player.getHealth(), player.hasShield(), wave);
+            drawActivePowerUps(g);
+        }
         if (waveBannerFrames > 0 && gameState == GameState.PLAYING) drawWaveBanner(g);
-        // Dim the action behind the Pause / Game Over text so it's readable
+
+        // Dim the action behind the Pause / Game Over screens so they're readable
         if (gameState == GameState.PAUSED || gameState == GameState.GAME_OVER) {
-            g.setColor(new Color(0, 0, 0, 150));
+            g.setColor(new Color(0, 0, 0, 160));
             g.fillRect(0, 0, WIDTH, HEIGHT);
         }
-        if (gameState == GameState.PAUSED) drawCentered(g, new String[]{"PAUSED", "Press P to resume"}, HEIGHT / 2 - 20);
+        if (gameState == GameState.PAUSED) drawPause(g);
         if (gameState == GameState.GAME_OVER) drawGameOver(g);
     }
 
-    private void drawCentered(Graphics g, String[] lines, int startY) {
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Arial", Font.BOLD, 24));
-        FontMetrics fm = g.getFontMetrics();
-        int y = startY;
-        for (String line : lines) {
-            g.drawString(line, (WIDTH - fm.stringWidth(line)) / 2, y);
-            y += 40;
-        }
+    // ------------------------------------------------------------------
+    // Screens
+    // ------------------------------------------------------------------
+
+    private static final Color TITLE_TOP = new Color(255, 240, 120);
+    private static final Color TITLE_BOTTOM = new Color(255, 110, 30);
+    private static final Color TITLE_SHADOW = new Color(120, 20, 50);
+    private static final Color DIM = new Color(140, 140, 180);
+    private static final Color GOLD = new Color(255, 215, 0);
+
+    private boolean blinkOn() {
+        return (uiFrames / 25) % 2 == 0;
+    }
+
+    // Big text with a drop shadow and a top-to-bottom color fade
+    private void drawTitle(Graphics g, String text, int y, int scale, Color top, Color bottom) {
+        int x = WIDTH / 2 - PixelFont.width(text, scale) / 2;
+        PixelFont.draw(g, text, x, y + scale, scale, TITLE_SHADOW);
+        PixelFont.drawGradient(g, text, x, y, scale, top, bottom);
     }
 
     private void drawMenu(Graphics g) {
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Arial", Font.BOLD, 36));
-        FontMetrics fm = g.getFontMetrics();
-        String title = "STAR FIRE";
-        g.drawString(title, (WIDTH - fm.stringWidth(title)) / 2, 150);
-
-        g.setFont(new Font("Arial", Font.BOLD, 20));
-        fm = g.getFontMetrics();
-        String start = "Press RETURN to Start";
-        g.drawString(start, (WIDTH - fm.stringWidth(start)) / 2, 210);
-
         if (highScore.get() > 0) {
-            g.setColor(Color.YELLOW);
-            String best = "High Score: " + highScore.get();
-            g.drawString(best, (WIDTH - fm.stringWidth(best)) / 2, 100);
-            g.setColor(Color.WHITE);
+            PixelFont.drawCentered(g, "HI " + HUD.formatScore(highScore.get()), WIDTH / 2, 28, 2, GOLD);
         }
 
-        g.setFont(new Font("Arial", Font.PLAIN, 16));
-        fm = g.getFontMetrics();
-        String[] lines = {
-                "A / D or Arrows to Move",
-                "Space, W or Up to Shoot (hold to auto-fire)",
-                "S / Down + Direction to Rainbow Dash",
-                "You're invincible while dashing!",
-                "Shoot enemies for power-ups",
-                "P to Pause, M to Mute Music"
-        };
-        int y = 260;
-        for (String line : lines) {
-            g.drawString(line, (WIDTH - fm.stringWidth(line)) / 2, y);
-            y += 26;
+        drawTitle(g, "STAR FIRE", 96, 8, TITLE_TOP, TITLE_BOTTOM);
+
+        // The ship and two enemies hovering
+        int bob = (int) Math.round(Math.sin(uiFrames * 0.06) * 6);
+        if (shipImage != null) {
+            // Ship drawn at 2x (nearest-neighbor keeps the pixels sharp)
+            int w = shipImage.getWidth() * 2, h = shipImage.getHeight() * 2;
+            ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(shipImage, WIDTH / 2 - w / 2, 238 - h / 2 + bob, w, h, null);
         }
+        drawMenuEnemy(g, EnemyType.BASIC, 70, 206 - bob);
+        drawMenuEnemy(g, EnemyType.ZIGZAG, WIDTH - 70 - 64, 206 - bob);
+
+        if (blinkOn()) {
+            PixelFont.drawCentered(g, "PRESS ENTER", WIDTH / 2, 324, 3, Color.WHITE);
+        }
+
+        // Controls, as key icons
+        drawControlsRow(g, 398, Color.WHITE, Color.LIGHT_GRAY,
+                new String[][]{{"←", "→"}, {"SPACE"}, {"↓"}},
+                new String[]{"MOVE", "FIRE", "DASH"});
+        drawControlsRow(g, 432, DIM, DIM,
+                new String[][]{{"P"}, {"M"}},
+                new String[]{"PAUSE", "MUSIC"});
+    }
+
+    private void drawMenuEnemy(Graphics g, EnemyType type, int x, int y) {
+        BufferedImage img = sprites.get(type, 0, false);
+        if (img == null) return;
+        ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.drawImage(img, x, y, 64, 64, null);
+    }
+
+    private static final int KEY_H = 22;
+
+    private int keyWidth(String label) {
+        return Math.max(KEY_H, PixelFont.width(label, 2) + 10);
+    }
+
+    // A row of "[key][key] ACTION" groups, centered
+    private void drawControlsRow(Graphics g, int y, Color keyColor, Color labelColor,
+                                 String[][] keys, String[] actions) {
+        int groupGap = 22;
+        int total = 0;
+        for (int i = 0; i < keys.length; i++) {
+            for (String k : keys[i]) total += keyWidth(k) + 4;
+            total += 2 + PixelFont.width(actions[i], 2);
+            if (i < keys.length - 1) total += groupGap;
+        }
+
+        Graphics2D g2d = (Graphics2D) g;
+        int x = WIDTH / 2 - total / 2;
+        for (int i = 0; i < keys.length; i++) {
+            for (String k : keys[i]) {
+                int w = keyWidth(k);
+                g2d.setColor(new Color(keyColor.getRed(), keyColor.getGreen(), keyColor.getBlue(), 40));
+                g2d.fillRoundRect(x, y, w, KEY_H, 6, 6);
+                g2d.setColor(keyColor);
+                g2d.drawRoundRect(x, y, w, KEY_H, 6, 6);
+                PixelFont.drawCentered(g, k, x + w / 2 + 1, y + 4, 2, keyColor);
+                x += w + 4;
+            }
+            x += 2;
+            PixelFont.draw(g, actions[i], x, y + 4, 2, labelColor);
+            x += PixelFont.width(actions[i], 2) + groupGap;
+        }
+    }
+
+    private void drawPause(Graphics g) {
+        drawTitle(g, "PAUSED", 190, 6, Color.WHITE, new Color(170, 170, 220));
+        if (blinkOn()) PixelFont.drawCentered(g, "PRESS P", WIDTH / 2, 260, 2, DIM);
+    }
+
+    private void drawGameOver(Graphics g) {
+        drawTitle(g, "GAME OVER", 100, 6, new Color(255, 110, 110), new Color(200, 20, 60));
+
+        PixelFont.drawCentered(g, "SCORE", WIDTH / 2, 186, 2, DIM);
+        PixelFont.drawCentered(g, Integer.toString(score), WIDTH / 2, 208, 5, Color.WHITE);
+
+        if (newHighScore) {
+            if (blinkOn()) PixelFont.drawCentered(g, "NEW BEST!", WIDTH / 2, 268, 3, GOLD);
+        } else {
+            PixelFont.drawCentered(g, "BEST " + highScore.get(), WIDTH / 2, 272, 2, GOLD);
+        }
+
+        long secs = elapsedMillis() / 1000;
+        String stats = "WAVE " + wave + "   " + (secs / 60) + ":" + String.format("%02d", secs % 60);
+        PixelFont.drawCentered(g, stats, WIDTH / 2, 310, 2, DIM);
+
+        if (blinkOn()) PixelFont.drawCentered(g, "PRESS R", WIDTH / 2, 370, 3, Color.WHITE);
     }
 
     // Timer bars for Rapid Fire / Spread Shot in the bottom-left corner
     private void drawActivePowerUps(Graphics g) {
-        int y = HEIGHT - 14;
-        g.setFont(new Font("Dialog", Font.BOLD, 11));
+        int y = HEIGHT - 22;
         Object[][] active = {
                 {PowerUpType.RAPID, rapidFireFrames},
                 {PowerUpType.SPREAD, spreadShotFrames},
@@ -590,17 +657,15 @@ public class GamePanel extends JPanel {
             PowerUpType type = (PowerUpType) a[0];
             int frames = (int) a[1];
             if (frames <= 0) continue;
+            PixelFont.draw(g, type.symbol, 12, y, 2, type.color);
+            g.setColor(new Color(50, 50, 70));
+            g.fillRect(28, y + 4, 60, 6);
             g.setColor(type.color);
-            g.drawString(type.displayName, 10, y);
-            g.setColor(new Color(60, 60, 60));
-            g.fillRect(90, y - 8, 60, 6);
-            g.setColor(type.color);
-            g.fillRect(90, y - 8, 60 * frames / type.duration, 6);
-            y -= 16;
+            g.fillRect(28, y + 4, 60 * frames / type.duration, 6);
+            y -= 20;
         }
         if (music.isMuted()) {
-            g.setColor(Color.GRAY);
-            g.drawString("Music off (M)", WIDTH - 85, HEIGHT - 14);
+            PixelFont.drawRight(g, "MUSIC OFF", WIDTH - 12, HEIGHT - 22, 2, new Color(90, 90, 120));
         }
     }
 
@@ -609,15 +674,11 @@ public class GamePanel extends JPanel {
         Composite original = g2d.getComposite();
         float alpha = Math.min(1f, waveBannerFrames / 30f);
         g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
-        g2d.setColor(Color.YELLOW);
-        g2d.setFont(new Font("Arial", Font.BOLD, 32));
-        String text = "WAVE " + wave;
-        FontMetrics fm = g2d.getFontMetrics();
-        g2d.drawString(text, (WIDTH - fm.stringWidth(text)) / 2, HEIGHT / 2 - 60);
-        if (waveBannerSubtitle != null) {
-            g2d.setFont(new Font("Arial", Font.BOLD, 18));
-            fm = g2d.getFontMetrics();
-            g2d.drawString(waveBannerSubtitle, (WIDTH - fm.stringWidth(waveBannerSubtitle)) / 2, HEIGHT / 2 - 30);
+        drawTitle(g, "WAVE " + wave, 160, 6, TITLE_TOP, TITLE_BOTTOM);
+        if (waveBannerEnemy != null) {
+            EnemyType t = waveBannerEnemy;
+            Color c = t.hue < 0 ? new Color(235, 60, 60) : Color.getHSBColor(t.hue, 0.75f, 1f);
+            PixelFont.drawCentered(g, "NEW: " + t.displayName, WIDTH / 2, 222, 2, c);
         }
         g2d.setComposite(original);
     }
@@ -632,22 +693,6 @@ public class GamePanel extends JPanel {
             g2d.fillRect(a.x, a.y, Player.WIDTH, Player.HEIGHT);
         }
         g2d.setComposite(original);
-    }
-
-    private void drawGameOver(Graphics g) {
-        drawCentered(g, new String[]{
-                "GAME OVER",
-                "Final Score: " + score,
-                "You survived: " + (elapsedMillis() / 1000) + " seconds",
-                "Reached wave " + wave,
-                "Press R to Restart"
-        }, HEIGHT / 2 - 80);
-
-        g.setFont(new Font("Arial", Font.BOLD, 20));
-        FontMetrics fm = g.getFontMetrics();
-        String best = newHighScore ? "NEW HIGH SCORE!" : "High Score: " + highScore.get();
-        g.setColor(newHighScore ? Color.YELLOW : Color.LIGHT_GRAY);
-        g.drawString(best, (WIDTH - fm.stringWidth(best)) / 2, HEIGHT / 2 - 130);
     }
 
     // ------------------------------------------------------------------

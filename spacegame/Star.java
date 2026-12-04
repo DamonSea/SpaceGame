@@ -5,6 +5,7 @@ import java.util.Random;
 
 public class Star {
     private int x, y, brightness, delta, speed;
+    private final float hue = new Random().nextFloat(); // used by the Rainbow Stars option
 
     // Create a star with random brightness, twinkle direction, and fall speed
     public Star(int x, int y) {
@@ -30,6 +31,12 @@ public class Star {
         if (y > screenHeight) {
             y = 0; // Wrap to top
         }
+    }
+
+    // Rainbow Stars option: each star has its own color, slowly shifting over time
+    public Color getRainbowColor(int frame) {
+        float h = (hue + frame * 0.003f) % 1f;
+        return Color.getHSBColor(h, 0.65f, brightness / 255f);
     }
 
     // Return the star's color based on brightness

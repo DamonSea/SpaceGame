@@ -1,0 +1,58 @@
+package spacegame;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Properties;
+
+/**
+ * Visual options, saved to ~/.starfire/settings.properties so they stick
+ * between games.
+ */
+public final class Settings {
+
+    private static final Path FILE = Paths.get(System.getProperty("user.home"), ".starfire", "settings.properties");
+
+    public boolean crtFilter = false;
+    public boolean rainbowStars = false;
+    public boolean screenShake = true;
+    public Thruster.Style thruster = Thruster.Style.ORANGE;
+
+    public Settings() {
+        Properties p = new Properties();
+        if (Files.exists(FILE)) {
+            try (Reader r = Files.newBufferedReader(FILE)) {
+                p.load(r);
+            } catch (IOException ignored) {
+                // unreadable file: keep the defaults
+            }
+        }
+        crtFilter = Boolean.parseBoolean(p.getProperty("crtFilter", "false"));
+        rainbowStars = Boolean.parseBoolean(p.getProperty("rainbowStars", "false"));
+        screenShake = Boolean.parseBoolean(p.getProperty("screenShake", "true"));
+        try {
+            thruster = Thruster.Style.valueOf(p.getProperty("thruster", "ORANGE"));
+        } catch (IllegalArgumentException e) {
+            thruster = Thruster.Style.ORANGE;
+        }
+    }
+
+    public void save() {
+        Properties p = new Properties();
+        p.setProperty("crtFilter", Boolean.toString(crtFilter));
+        p.setProperty("rainbowStars", Boolean.toString(rainbowStars));
+        p.setProperty("screenShake", Boolean.toString(screenShake));
+        p.setProperty("thruster", thruster.name());
+        try {
+            Files.createDirectories(FILE.getParent());
+            try (Writer w = Files.newBufferedWriter(FILE)) {
+                p.store(w, "Star Fire settings");
+            }
+        } catch (IOException e) {
+            System.err.println("Could not save settings: " + e.getMessage());
+        }
+    }
+}

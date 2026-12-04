@@ -15,10 +15,11 @@ First release of Star Fire as a downloadable app.
   - Shooter (orange, fires at you)
   - Splitter (cyan, breaks into two fast Minis)
 - **Power-ups.**
-  - Rapid Fire
+  - Rapid Fire (stacks up to 3 times)
   - Spread Shot (stacks up to 9 shots)
   - Shield (blocks one hit)
   - Extra Heart (up to 5)
+- **Score multiplier.** Each Spread Shot and Rapid Fire stack you have going raises it, up to x7.
 - **Rainbow Dash.**
   - A quick swoosh with a whoosh sound and a rainbow trail.
   - Invincible while dashing, and it rams enemies and wipes out bullets in your path.

@@ -14,6 +14,7 @@ public class InputManager implements KeyListener {
 
     // One-shot keys (true once per key press, cleared when read)
     private boolean pauseTapped = false;
+    private boolean muteTapped = false;
 
     @Override
     public void keyPressed(KeyEvent e) {
@@ -25,6 +26,7 @@ public class InputManager implements KeyListener {
             case KeyEvent.VK_ENTER -> enterPressed = true;
             case KeyEvent.VK_R -> restartPressed = true;
             case KeyEvent.VK_P, KeyEvent.VK_ESCAPE -> pauseTapped = true;
+            case KeyEvent.VK_M -> muteTapped = true;
         }
     }
 
@@ -55,6 +57,13 @@ public class InputManager implements KeyListener {
     public boolean consumePause() {
         boolean t = pauseTapped;
         pauseTapped = false;
+        return t;
+    }
+
+    // Returns true once per press of M
+    public boolean consumeMute() {
+        boolean t = muteTapped;
+        muteTapped = false;
         return t;
     }
 

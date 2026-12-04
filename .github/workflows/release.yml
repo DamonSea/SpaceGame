@@ -1,0 +1,143 @@
+# Builds Star Fire as a desktop app for macOS and Windows (Java bundled inside, nothing else to install)
+# and publishes them on the GitHub Releases page.
+#
+# To publish a new version (either way works):
+#   - On GitHub: Actions tab -> "Build apps" -> "Run workflow", type a version like 1.0.0, click Run.
+#   - Or from a terminal:  git tag v1.0.0 && git push origin v1.0.0
+# Run it with the version box empty to just build the apps (they appear as downloads on that run).
+name: Build apps
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, e.g. 1.0.0 (leave empty to just build, no release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Package (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest      # Apple Silicon
+            label: mac
+          - os: windows-latest
+            label: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build the game jar
+        shell: bash
+        run: ./build.sh
+
+      - name: Work out the version number
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [[ -z "$V" ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          V="${V#v}"
+          if [[ ! "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then V="1.0.0"; fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
+      - name: Gather the app files
+        shell: bash
+        run: |
+          mkdir -p staging
+          cp build/StarFire.jar staging/
+
+      - name: Package for macOS (.dmg)
+        if: runner.os == 'macOS'
+        run: |
+          jpackage --type dmg \
+            --name "Star Fire" \
+            --app-version "$APP_VERSION" \
+            --vendor "Damon Seas" \
+            --description "Star Fire: an arcade space shooter" \
+            --input staging \
+            --main-jar StarFire.jar \
+            --main-class spacegame.SpaceGame \
+            --icon packaging/starfire.icns \
+            --mac-package-identifier io.github.damonsea.starfire \
+            --add-modules java.desktop \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
+            --dest dist
+          mv dist/*.dmg "dist/Star-Fire-$APP_VERSION-mac.dmg"
+
+      - name: Package for Windows (.zip)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          jpackage --type app-image \
+            --name "Star Fire" \
+            --app-version "$APP_VERSION" \
+            --vendor "Damon Seas" \
+            --description "Star Fire: an arcade space shooter" \
+            --input staging \
+            --main-jar StarFire.jar \
+            --main-class spacegame.SpaceGame \
+            --icon packaging/starfire.ico \
+            --add-modules java.desktop \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
+            --dest dist
+          cd dist
+          7z a "Star-Fire-$APP_VERSION-windows.zip" "Star Fire"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: star-fire-${{ matrix.label }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.version != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            V="${{ github.event.inputs.version }}"
+            TAG="v${V#v}"
+          fi
+          ls -la dist
+          # Release page = this version's section of CHANGELOG.md, then the install guide
+          awk -v tag="$TAG" '
+            /^## v/ { show = (index($0, "## " tag " ") == 1 || $0 == "## " tag) }
+            show' CHANGELOG.md | sed '1s/^## /## What'"'"'s new in /' > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::warning::CHANGELOG.md has no '## $TAG' section, so the release page will have no What's new"
+          else
+            printf '\n---\n\n' >> notes.md
+          fi
+          cat packaging/RELEASE_NOTES.md >> notes.md
+          # creates the tag on this commit if it doesn't exist yet
+          gh release create "$TAG" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Star Fire $TAG" \
+            --notes-file notes.md

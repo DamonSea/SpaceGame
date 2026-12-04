@@ -32,6 +32,12 @@ public class GamePanel extends JPanel {
     private static final int DAMAGE_FLASH_FRAMES = 8;
     private static final double ENEMY_BULLET_SPEED = 4;
 
+    // Power-ups
+    private static final double DROP_CHANCE = 0.10;      // chance a killed enemy drops one
+    private static final double TANK_DROP_CHANCE = 0.35; // tanks are worth the effort
+    private static final int RAPID_FIRE_COOLDOWN = 4;    // ~12 shots per second
+    private static final double SPREAD_ANGLE = 2.5;      // sideways speed of the outer spread shots
+
     // Input Manager
     private final InputManager input = new InputManager();
 
@@ -49,9 +55,12 @@ public class GamePanel extends JPanel {
     private final List<ParticleExplosion> explosions = new ArrayList<>();
     private final List<AfterImage> afterImages = new ArrayList<>();
     private final List<FloatingText> floatingTexts = new ArrayList<>();
+    private final List<PowerUp> powerUps = new ArrayList<>();
     private final Random random = new Random();
 
     private final HUD hud = new HUD();
+    private final HighScore highScore = new HighScore();
+    private final MusicPlayer music = new MusicPlayer("Sounds/music.wav");
 
     // Progress
     private final Timer timer;
@@ -66,6 +75,9 @@ public class GamePanel extends JPanel {
     private int dashTrailFramesLeft = 0;
     private int shakeFrames = 0;
     private int damageFlashFrames = 0;
+    private int rapidFireFrames = 0;
+    private int spreadShotFrames = 0;
+    private boolean newHighScore = false;
 
     public GamePanel() {
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
@@ -85,6 +97,7 @@ public class GamePanel extends JPanel {
             repaint();
         });
         timer.start();
+        music.play();
     }
 
     private void generateStaticStars(int count) {
@@ -108,6 +121,8 @@ public class GamePanel extends JPanel {
     // ------------------------------------------------------------------
 
     private void update() {
+        if (input.consumeMute()) music.toggleMute();
+
         switch (gameState) {
             case MENU -> {
                 if (input.isEnterPressed()) startGame();
@@ -123,8 +138,9 @@ public class GamePanel extends JPanel {
                 if (input.consumePause()) gameState = GameState.PLAYING;
             }
             case GAME_OVER -> {
-                // Let explosions finish on the Game Over screen, but nothing else moves
+                // Let explosions and effects finish on the Game Over screen, but nothing else moves
                 updateExplosions();
+                updateEffects();
                 if (input.isRestartPressed()) returnToMenu();
             }
         }
@@ -143,6 +159,9 @@ public class GamePanel extends JPanel {
         dashTrailFramesLeft = 0;
         shakeFrames = 0;
         damageFlashFrames = 0;
+        rapidFireFrames = 0;
+        spreadShotFrames = 0;
+        newHighScore = false;
         gameState = GameState.PLAYING;
         input.resetOneTimeActions();
         updateHUD();
@@ -165,6 +184,7 @@ public class GamePanel extends JPanel {
         explosions.clear();
         afterImages.clear();
         floatingTexts.clear();
+        powerUps.clear();
     }
 
     private void updatePlaying() {
@@ -182,6 +202,7 @@ public class GamePanel extends JPanel {
         spawnObstaclesRandomly();
         updateProjectiles();
         updateObstacles();
+        updatePowerUps();
         updateExplosions();
         updateEffects();
         updateHUD();
@@ -247,8 +268,62 @@ public class GamePanel extends JPanel {
     private void fireIfPossible() {
         if (fireCooldown > 0) return;
         projectiles.add(Projectile.playerShot(player.centerX(), player.getY(), 0));
+        if (spreadShotFrames > 0) {
+            projectiles.add(Projectile.playerShot(player.centerX() - 8, player.getY() + 6, -SPREAD_ANGLE));
+            projectiles.add(Projectile.playerShot(player.centerX() + 8, player.getY() + 6, SPREAD_ANGLE));
+        }
         playFireSound();
-        fireCooldown = FIRE_COOLDOWN_FRAMES;
+        fireCooldown = rapidFireFrames > 0 ? RAPID_FIRE_COOLDOWN : FIRE_COOLDOWN_FRAMES;
+    }
+
+    // ------------------------------------------------------------------
+    // Power-ups
+    // ------------------------------------------------------------------
+
+    private void maybeDropPowerUp(Obstacle o) {
+        double chance = o.getType() == EnemyType.TANK ? TANK_DROP_CHANCE : DROP_CHANCE;
+        if (random.nextDouble() >= chance) return;
+
+        int total = 0;
+        for (PowerUpType t : PowerUpType.values()) total += t.weight;
+        int roll = random.nextInt(total);
+        PowerUpType pick = PowerUpType.RAPID;
+        for (PowerUpType t : PowerUpType.values()) {
+            roll -= t.weight;
+            if (roll < 0) { pick = t; break; }
+        }
+        // No point dropping a heart at full health, or a shield you already have
+        if (pick == PowerUpType.HEART && !player.canHeal()) pick = PowerUpType.RAPID;
+        if (pick == PowerUpType.SHIELD && player.hasShield()) pick = PowerUpType.SPREAD;
+
+        powerUps.add(new PowerUp(pick, o.centerX(), o.centerY()));
+    }
+
+    private void updatePowerUps() {
+        if (rapidFireFrames > 0) rapidFireFrames--;
+        if (spreadShotFrames > 0) spreadShotFrames--;
+
+        for (Iterator<PowerUp> it = powerUps.iterator(); it.hasNext(); ) {
+            PowerUp p = it.next();
+            p.update();
+            if (p.isOffScreen()) {
+                it.remove();
+            } else if (p.getBounds().intersects(player.getBounds())) {
+                it.remove();
+                collect(p.getType());
+            }
+        }
+    }
+
+    private void collect(PowerUpType type) {
+        switch (type) {
+            case RAPID -> rapidFireFrames = type.duration;
+            case SPREAD -> spreadShotFrames = type.duration;
+            case SHIELD -> player.giveShield();
+            case HEART -> player.heal();
+        }
+        floatingTexts.add(new FloatingText(type.displayName + "!", player.centerX(), player.getY() - 10, type.color));
+        SoundPlayer.play("Sounds/powerup.wav");
     }
 
     // ------------------------------------------------------------------
@@ -338,6 +413,7 @@ public class GamePanel extends JPanel {
         playPopSound();
         score += type.points;
         floatingTexts.add(new FloatingText("+" + type.points, o.centerX(), o.getY(), Color.YELLOW));
+        maybeDropPowerUp(o);
 
         // Splitters break into two Minis that drift apart
         if (type == EnemyType.SPLITTER) {
@@ -371,12 +447,20 @@ public class GamePanel extends JPanel {
     }
 
     private void hurtPlayer() {
+        if (gameState != GameState.PLAYING) return;
+        if (player.absorbWithShield()) {
+            explosions.add(new ParticleExplosion(player.centerX(), player.centerY(), 12));
+            floatingTexts.add(new FloatingText("Shield!", player.centerX(), player.getY() - 10, PowerUpType.SHIELD.color));
+            shakeFrames = SHAKE_FRAMES / 2;
+            return;
+        }
         explosions.add(new ParticleExplosion(player.centerX(), player.centerY()));
         player.takeDamage();
         shakeFrames = SHAKE_FRAMES;
         damageFlashFrames = DAMAGE_FLASH_FRAMES;
         if (player.getHealth() <= 0) {
             gameState = GameState.GAME_OVER;
+            newHighScore = highScore.submit(score);
             input.resetOneTimeActions();
         }
     }
@@ -423,6 +507,7 @@ public class GamePanel extends JPanel {
         drawDashTrail(g);
         if (gameState != GameState.GAME_OVER) player.draw(g);
         for (Projectile p : projectiles) p.draw(g);
+        for (PowerUp p : powerUps) p.draw(g);
         for (Obstacle o : obstacles) o.draw(g);
         for (ParticleExplosion pe : explosions) pe.draw(g);
         for (FloatingText t : floatingTexts) t.draw(g);
@@ -435,7 +520,13 @@ public class GamePanel extends JPanel {
             g.fillRect(0, 0, WIDTH, HEIGHT);
         }
 
+        if (gameState != GameState.GAME_OVER) drawActivePowerUps(g);
         if (waveBannerFrames > 0 && gameState == GameState.PLAYING) drawWaveBanner(g);
+        // Dim the action behind the Pause / Game Over text so it's readable
+        if (gameState == GameState.PAUSED || gameState == GameState.GAME_OVER) {
+            g.setColor(new Color(0, 0, 0, 150));
+            g.fillRect(0, 0, WIDTH, HEIGHT);
+        }
         if (gameState == GameState.PAUSED) drawCentered(g, new String[]{"PAUSED", "Press P to resume"}, HEIGHT / 2 - 20);
         if (gameState == GameState.GAME_OVER) drawGameOver(g);
     }
@@ -463,6 +554,13 @@ public class GamePanel extends JPanel {
         String start = "Press RETURN to Start";
         g.drawString(start, (WIDTH - fm.stringWidth(start)) / 2, 210);
 
+        if (highScore.get() > 0) {
+            g.setColor(Color.YELLOW);
+            String best = "High Score: " + highScore.get();
+            g.drawString(best, (WIDTH - fm.stringWidth(best)) / 2, 100);
+            g.setColor(Color.WHITE);
+        }
+
         g.setFont(new Font("Arial", Font.PLAIN, 16));
         fm = g.getFontMetrics();
         String[] lines = {
@@ -470,12 +568,39 @@ public class GamePanel extends JPanel {
                 "Space, W or Up to Shoot (hold to auto-fire)",
                 "S / Down + Direction to Rainbow Dash",
                 "You're invincible while dashing!",
-                "P to Pause"
+                "Shoot enemies for power-ups",
+                "P to Pause, M to Mute Music"
         };
-        int y = 270;
+        int y = 260;
         for (String line : lines) {
             g.drawString(line, (WIDTH - fm.stringWidth(line)) / 2, y);
             y += 26;
+        }
+    }
+
+    // Timer bars for Rapid Fire / Spread Shot in the bottom-left corner
+    private void drawActivePowerUps(Graphics g) {
+        int y = HEIGHT - 14;
+        g.setFont(new Font("Dialog", Font.BOLD, 11));
+        Object[][] active = {
+                {PowerUpType.RAPID, rapidFireFrames},
+                {PowerUpType.SPREAD, spreadShotFrames},
+        };
+        for (Object[] a : active) {
+            PowerUpType type = (PowerUpType) a[0];
+            int frames = (int) a[1];
+            if (frames <= 0) continue;
+            g.setColor(type.color);
+            g.drawString(type.displayName, 10, y);
+            g.setColor(new Color(60, 60, 60));
+            g.fillRect(90, y - 8, 60, 6);
+            g.setColor(type.color);
+            g.fillRect(90, y - 8, 60 * frames / type.duration, 6);
+            y -= 16;
+        }
+        if (music.isMuted()) {
+            g.setColor(Color.GRAY);
+            g.drawString("Music off (M)", WIDTH - 85, HEIGHT - 14);
         }
     }
 
@@ -517,6 +642,12 @@ public class GamePanel extends JPanel {
                 "Reached wave " + wave,
                 "Press R to Restart"
         }, HEIGHT / 2 - 80);
+
+        g.setFont(new Font("Arial", Font.BOLD, 20));
+        FontMetrics fm = g.getFontMetrics();
+        String best = newHighScore ? "NEW HIGH SCORE!" : "High Score: " + highScore.get();
+        g.setColor(newHighScore ? Color.YELLOW : Color.LIGHT_GRAY);
+        g.drawString(best, (WIDTH - fm.stringWidth(best)) / 2, HEIGHT / 2 - 130);
     }
 
     // ------------------------------------------------------------------

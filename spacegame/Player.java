@@ -8,6 +8,7 @@ public class Player implements GameObject {
     public static final int WIDTH = 40;
     public static final int HEIGHT = 40;
 
+    public static final int MAX_HEALTH = 5;
     private static final int SPEED = 5;
     private static final int DASH_DISTANCE = 60;
     private static final int DASH_COOLDOWN_FRAMES = 40;   // 0.8 seconds
@@ -19,6 +20,7 @@ public class Player implements GameObject {
     private int dashCooldown = 0;
     private int dashInvincible = 0;
     private int hurtInvincible = 0;
+    private boolean shield = false;
 
     private BufferedImage sprite;
 
@@ -74,6 +76,20 @@ public class Player implements GameObject {
     // True when enemies and bullets can't hurt the ship
     public boolean isInvincible() { return isDashing() || hurtInvincible > 0; }
 
+    public boolean hasShield() { return shield; }
+    public void giveShield() { shield = true; }
+
+    public boolean canHeal() { return health < MAX_HEALTH; }
+    public void heal() { if (canHeal()) health++; }
+
+    // If the shield is up, it absorbs the hit instead. Returns true if it did.
+    public boolean absorbWithShield() {
+        if (!shield) return false;
+        shield = false;
+        hurtInvincible = 30; // short grace period after the shield pops
+        return true;
+    }
+
     public void takeDamage() {
         health--;
         hurtInvincible = HURT_INVINCIBLE_FRAMES;
@@ -111,6 +127,20 @@ public class Player implements GameObject {
         } else {
             g.setColor(Color.WHITE);
             g.fillRect(x, y, WIDTH, HEIGHT);
+        }
+
+        // Shield bubble
+        if (shield) {
+            Graphics2D g2d = (Graphics2D) g;
+            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int r = 36;
+            g2d.setColor(new Color(80, 170, 255, 60));
+            g2d.fillOval(centerX() - r, centerY() - r, r * 2, r * 2);
+            g2d.setColor(new Color(120, 200, 255, 200));
+            g2d.setStroke(new BasicStroke(2f));
+            g2d.drawOval(centerX() - r, centerY() - r, r * 2, r * 2);
+            g2d.setStroke(new BasicStroke(1f));
+            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         }
 
         // Dash cooldown bar under the ship (only while recharging)

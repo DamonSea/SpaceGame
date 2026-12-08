@@ -72,10 +72,14 @@ A new wave starts every 25 seconds. Enemies come faster and more often, and new 
 
 Destroyed enemies sometimes drop a power-up, and Tanks drop them more often.
 
-- **R** Rapid Fire
+- **R** Rapid Fire, which stacks up to 3 times for faster and faster shooting
 - **S** Spread Shot, which stacks if you grab another before it runs out (up to 9 shots)
 - **O** Shield, which blocks one hit
 - **♥** Extra Heart, up to 5
+
+**Score multiplier.** Every Spread Shot and Rapid Fire stack you have going adds to your score
+multiplier, shown under your score. Max out both and every kill is worth 7 times as much.
+Let the timers run out and you're back to x1.
 
 ### Rainbow Dash
 

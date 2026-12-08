@@ -58,10 +58,22 @@ public final class HUD {
 
     private HUD() {}
 
-    public static void draw(Graphics g, int score, int health, boolean shield, int wave) {
+    private static final Color MULT_GOLD = new Color(255, 190, 40);
+
+    /**
+     * @param multiplier score multiplier (shown under the score when above x1)
+     * @param pulse      frames left of the "it just went up" pop
+     */
+    public static void draw(Graphics g, int score, int health, boolean shield, int wave,
+                            int multiplier, int pulse) {
         drawHearts(g, health, shield, 12, 12);
         PixelFont.drawCentered(g, "WAVE " + wave, GamePanel.WIDTH / 2, 16, 2, WAVE_GRAY);
         PixelFont.drawRight(g, formatScore(score), GamePanel.WIDTH - 12, 12, 3, Color.WHITE);
+        if (multiplier > 1) {
+            int scale = pulse > 10 ? 4 : 3; // briefly bigger when it goes up
+            Color c = pulse > 0 && (pulse / 3) % 2 == 0 ? Color.WHITE : MULT_GOLD;
+            PixelFont.drawRight(g, "x" + multiplier, GamePanel.WIDTH - 12, 40, scale, c);
+        }
     }
 
     public static String formatScore(int score) {

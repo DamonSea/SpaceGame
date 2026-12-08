@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the Star Fire app icon from the in-game ship sprite: the ship on a starry space tile.
+"""Generates the Starfire app icon from the in-game ship sprite: the ship on a starry space tile.
 
 Writes packaging/starfire.png/.ico/.icns (the Mac and Windows apps) and
 Images/app_icon.png (the game window / Dock icon). Needs Pillow.

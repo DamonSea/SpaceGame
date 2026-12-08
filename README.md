@@ -1,7 +1,7 @@
-# Star Fire
+# Starfire
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" alt="Star Fire gameplay. The ship fires pixel lasers at waves of angry faces." width="400">
+  <img src="docs/media/gameplay.gif" alt="Starfire gameplay. The ship fires pixel lasers at waves of angry faces." width="400">
 </p>
 
 <p align="center">
@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DamonSea/SpaceGame/releases/latest"><b>⬇ Mac &amp; Windows apps</b></a>
+  <a href="https://github.com/DamonSea/Starfire/releases/latest"><b>⬇ Mac &amp; Windows apps</b></a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">What's new</a>
 </p>
 
 ## Play it (no Java needed)
 
-Download the Mac or Windows app from the [**Releases page**](https://github.com/DamonSea/SpaceGame/releases/latest).
+Download the Mac or Windows app from the [**Releases page**](https://github.com/DamonSea/Starfire/releases/latest).
 Java is bundled inside, so there is nothing else to install. The steps for opening an unsigned app
 the first time are listed on the release page.
 
@@ -101,16 +101,16 @@ and the ship flashes when it's ready.
 
 ## How it started
 
-Star Fire began as an introductory Java programming assignment. The goal of the assignment was
+Starfire began as an introductory Java programming assignment. The goal of the assignment was
 to learn the basics of programming a game, like running a game loop, reading keyboard input,
 drawing to the screen, checking for collisions and switching between a menu, gameplay and a
 Game Over screen.
 
 <p align="center">
-  <img src="capture/Star%20Fire%20Running.png" alt="The original assignment version of Star Fire" width="300">
+  <img src="capture/Star%20Fire%20Running.png" alt="The original assignment version of Starfire" width="300">
   &nbsp;&nbsp;
-  <img src="docs/media/gameplay.gif" alt="Star Fire today" width="300"><br>
-  <sub>The original assignment (left) and Star Fire today (right)</sub>
+  <img src="docs/media/gameplay.gif" alt="Starfire today" width="300"><br>
+  <sub>The original assignment (left) and Starfire today (right)</sub>
 </p>
 
 The assignment version had the ship, the angry faces falling from the top, a single shot,
@@ -126,6 +126,8 @@ three hearts, a simple dash and plain text screens. Later on I came back to it a
 5. **Defense mode,** a reworked Rainbow Dash, color-matched explosions, pixel-art laser shots and a
    proper pause menu.
 6. **Releases.** Downloadable Mac and Windows apps built automatically on GitHub.
+7. **Soundtrack and stacking.** Two new songs, power-ups that stack, and a score multiplier.
+8. **New name.** The project started out as SpaceGame and is now called Starfire.
 
 ## Art and sound
 
@@ -142,7 +144,7 @@ three hearts, a simple dash and plain text screens. Later on I came back to it a
 You need **Java 21** or newer.
 
 - **IntelliJ.** Open the folder and run `spacegame.SpaceGame`.
-- **Terminal.** Run `./build.sh`, then `java -jar build/StarFire.jar`.
+- **Terminal.** Run `./build.sh`, then `java -jar build/Starfire.jar`.
 
 High scores and settings are saved in a `.starfire` folder in your home folder.
 

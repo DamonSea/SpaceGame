@@ -1,4 +1,4 @@
-# Builds Star Fire as a desktop app for macOS and Windows (Java bundled inside, nothing else to install)
+# Builds Starfire as a desktop app for macOS and Windows (Java bundled inside, nothing else to install)
 # and publishes them on the GitHub Releases page.
 #
 # To publish a new version (either way works):
@@ -57,48 +57,48 @@ jobs:
         shell: bash
         run: |
           mkdir -p staging
-          cp build/StarFire.jar staging/
+          cp build/Starfire.jar staging/
 
       - name: Package for macOS (.dmg)
         if: runner.os == 'macOS'
         run: |
           jpackage --type dmg \
-            --name "Star Fire" \
+            --name "Starfire" \
             --app-version "$APP_VERSION" \
             --vendor "Damon Seas" \
-            --description "Star Fire: an arcade space shooter" \
+            --description "Starfire: an arcade space shooter" \
             --input staging \
-            --main-jar StarFire.jar \
+            --main-jar Starfire.jar \
             --main-class spacegame.SpaceGame \
             --icon packaging/starfire.icns \
             --mac-package-identifier io.github.damonsea.starfire \
             --add-modules java.desktop \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --dest dist
-          mv dist/*.dmg "dist/Star-Fire-$APP_VERSION-mac.dmg"
+          mv dist/*.dmg "dist/Starfire-$APP_VERSION-mac.dmg"
 
       - name: Package for Windows (.zip)
         if: runner.os == 'Windows'
         shell: bash
         run: |
           jpackage --type app-image \
-            --name "Star Fire" \
+            --name "Starfire" \
             --app-version "$APP_VERSION" \
             --vendor "Damon Seas" \
-            --description "Star Fire: an arcade space shooter" \
+            --description "Starfire: an arcade space shooter" \
             --input staging \
-            --main-jar StarFire.jar \
+            --main-jar Starfire.jar \
             --main-class spacegame.SpaceGame \
             --icon packaging/starfire.ico \
             --add-modules java.desktop \
             --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
             --dest dist
           cd dist
-          7z a "Star-Fire-$APP_VERSION-windows.zip" "Star Fire"
+          7z a "Starfire-$APP_VERSION-windows.zip" "Starfire"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: star-fire-${{ matrix.label }}
+          name: starfire-${{ matrix.label }}
           path: |
             dist/*.dmg
             dist/*.zip
@@ -139,5 +139,5 @@ jobs:
           # creates the tag on this commit if it doesn't exist yet
           gh release create "$TAG" dist/* \
             --target "$GITHUB_SHA" \
-            --title "Star Fire $TAG" \
+            --title "Starfire $TAG" \
             --notes-file notes.md

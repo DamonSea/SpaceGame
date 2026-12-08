@@ -6,7 +6,7 @@ import java.awt.image.BufferedImage;
 
 public class SpaceGame extends JFrame {
     public SpaceGame() {
-        setTitle("Star Fire");
+        setTitle("Starfire");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setResizable(false);
         setAppIcon();
@@ -36,8 +36,8 @@ public class SpaceGame extends JFrame {
     }
 
     public static void main(String[] args) {
-        // Show "Star Fire" in the Mac menu bar instead of the class name
-        System.setProperty("apple.awt.application.name", "Star Fire");
+        // Show "Starfire" in the Mac menu bar instead of the class name
+        System.setProperty("apple.awt.application.name", "Starfire");
         SwingUtilities.invokeLater(SpaceGame::new);
     }
 }

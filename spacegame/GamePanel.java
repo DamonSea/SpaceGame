@@ -804,7 +804,7 @@ public class GamePanel extends JPanel {
             PixelFont.drawCentered(g, "HI " + HUD.formatScore(highScore().get()), WIDTH / 2, 28, 2, GOLD);
         }
 
-        drawTitle(g, "STAR FIRE", 96, 8, TITLE_TOP, TITLE_BOTTOM);
+        drawTitle(g, "STARFIRE", 96, 8, TITLE_TOP, TITLE_BOTTOM);
 
         // The ship and two enemies hovering
         int bob = (int) Math.round(Math.sin(uiFrames * 0.06) * 6);

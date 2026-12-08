@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Composes Star Fire's soundtrack as chiptune .wav files.
+"""Composes Starfire's soundtrack as chiptune .wav files.
 
 Each song is written out below as chords and melody, then synthesized:
   - lead: pulse wave with vibrato and an echo

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates Star Fire's sound effects as .wav files.
+"""Generates Starfire's sound effects as .wav files.
 
 Writes Sounds/powerup.wav and Sounds/dash.wav. (The music is made by compose_music.py.)
 Re-run it after changing the notes below. Needs numpy.

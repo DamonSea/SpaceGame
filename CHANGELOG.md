@@ -2,7 +2,7 @@
 
 ## v1.0.0
 
-First release of Star Fire as a downloadable app.
+First release of Starfire as a downloadable app.
 
 - **Two modes.**
   - Classic is about surviving.

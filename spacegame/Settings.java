@@ -70,7 +70,7 @@ public final class Settings {
         try {
             Files.createDirectories(FILE.getParent());
             try (Writer w = Files.newBufferedWriter(FILE)) {
-                p.store(w, "Star Fire settings");
+                p.store(w, "Starfire settings");
             }
         } catch (IOException e) {
             System.err.println("Could not save settings: " + e.getMessage());

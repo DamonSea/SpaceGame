@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generates Star Fire's background music and power-up sound as .wav files.
+"""Generates Star Fire's sound effects as .wav files.
 
-Writes Sounds/music.wav (a looping chiptune, ~26 s), Sounds/powerup.wav and Sounds/dash.wav.
+Writes Sounds/powerup.wav and Sounds/dash.wav. (The music is made by compose_music.py.)
 Re-run it after changing the notes below. Needs numpy.
 """
 import os
@@ -60,55 +60,6 @@ def place(track, sound, start_sec):
     track[i:end] += sound[:end - i]
 
 
-# A minor: Am - F - C - G, twice through (16 bars of 4/4)
-CHORDS = [57, 53, 48, 55]                 # roots: A3, F3, C3, G3
-ARP = {57: [69, 72, 76], 53: [65, 69, 72], 48: [64, 67, 72], 55: [67, 71, 74]}
-
-# Lead melody, 8 eighth notes per bar (None = rest). First half, then a higher answer.
-MELODY_A = [
-    [76, None, 74, 72, 74, None, 72, 69],
-    [72, None, 69, 65, 69, None, 72, 74],
-    [76, None, 79, 76, 74, 72, None, 72],
-    [74, None, 71, 67, 71, 74, 79, None],
-]
-MELODY_B = [
-    [81, None, 79, 76, 79, 81, 84, None],
-    [84, 81, None, 77, 81, None, 77, 76],
-    [79, None, 76, 72, 76, 79, 84, 83],
-    [83, None, 79, 74, 71, 74, 79, None],
-]
-
-bars = 16
-total = bars * 8 * EIGHTH
-song = np.zeros(int(RATE * total) + RATE)
-
-for bar in range(bars):
-    root = CHORDS[bar % 4]
-    bar_start = bar * 8 * EIGHTH
-    section = MELODY_A if (bar // 4) % 2 == 0 else MELODY_B
-    melody = section[bar % 4]
-    for step in range(8):
-        t = bar_start + step * EIGHTH
-        # bass: root and octave, bouncing on eighth notes
-        bass_note = root - 12 + (12 if step % 2 else 0)
-        place(song, triangle(freq(bass_note), EIGHTH * 0.95), t)
-        # quiet arpeggio underneath for shimmer
-        arp = ARP[root][step % 3]
-        place(song, square(freq(arp + 12), EIGHTH * 0.5, duty=0.125, vol=0.05), t)
-        # lead
-        note = melody[step]
-        if note is not None:
-            place(song, square(freq(note), EIGHTH * 0.9, duty=0.25, vol=0.13), t)
-        # drums: kick on beats 1 and 3, hats on offbeats, snare-ish noise on 2 and 4
-        if step in (0, 4):
-            place(song, kick(0.18), t)
-        if step % 2 == 1:
-            place(song, noise(0.05, vol=0.06, decay=80), t)
-        if step in (2, 6) and bar >= 4:
-            place(song, noise(0.12, vol=0.14, decay=25), t)
-
-song = song[:int(RATE * total)]  # trim so the loop point is exactly on the beat
-
 
 def write(path, samples):
     peak = np.max(np.abs(samples))
@@ -123,7 +74,6 @@ def write(path, samples):
     print(f"wrote {path} ({len(samples) / RATE:.1f}s)")
 
 
-write(os.path.join(SOUNDS, "music.wav"), song)
 
 # Power-up pickup: quick rising arpeggio
 pu = np.zeros(int(RATE * 0.35))

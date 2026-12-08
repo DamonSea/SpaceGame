@@ -61,7 +61,8 @@ public class GamePanel extends JPanel {
     private final Random random = new Random();
 
     private final Map<GameMode, HighScore> highScores = new EnumMap<>(GameMode.class);
-    private final MusicPlayer music = new MusicPlayer("Sounds/music.wav");
+    // Soundtrack: Hyperdrive, then Neon Swarm, then back again (made by tools/compose_music.py)
+    private final MusicPlayer music = new MusicPlayer("Sounds/music-hyperdrive.wav", "Sounds/music-neon-swarm.wav");
     private final Settings settings = new Settings();
     private final CrtFilter crtFilter = new CrtFilter(WIDTH, HEIGHT);
 

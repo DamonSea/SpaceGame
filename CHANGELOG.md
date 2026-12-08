@@ -34,7 +34,7 @@ First release of Star Fire as a downloadable app.
   - Screen shake
 - **Pause menu** with Resume, Options and Quit to Menu.
 - **Feel.** Screen shake, a red flash and blinking after a hit, score popups, and enemies that explode in their own color.
-- **Music.** A looping chiptune soundtrack (M to mute).
+- **Music.** An original two-song chiptune soundtrack, Hyperdrive and Neon Swarm, that alternates between the two (M to mute).
 - **Fixes.**
   - Enemy art now shows at full resolution.
   - Enemies no longer stay on screen after being shot.
